@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>SlideWall</AssemblyName>
+    <RootNamespace>SlideWall</RootNamespace>
+    <Version>1.0.2</Version>
+    <Product>SlideWall</Product>
+    <Company>Prime 19 Technologies</Company>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- The manifest sets per-monitor DPI for the WPF windows; WinForms is only used for the tray icon. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="web\index.html" LogicalName="index.html" />
+  </ItemGroup>
+
+</Project>

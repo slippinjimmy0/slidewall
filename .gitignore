@@ -1,0 +1,9 @@
+bin/
+obj/
+dist/
+data/
+*.user
+.vs/
+node_modules/
+render/
+*.pptx

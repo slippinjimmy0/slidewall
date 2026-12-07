@@ -1,0 +1,30 @@
+# Push a tag like v1.2.0 to build SlideWall and publish a GitHub release.
+# Display PCs running SlideWall pick up the new release overnight (or from "Check for updates now").
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1 -Version "${{ github.ref_name }}"
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" (Get-Item dist/*.zip).FullName --title "SlideWall ${{ github.ref_name }}" --generate-notes

@@ -1,0 +1,100 @@
+﻿SLIDEWALL - SETTING UP THE CONFERENCE ROOM PC
+===========================================================
+
+WHAT'S IN THIS FOLDER
+  SlideWall\         the program and installer (install.ps1, uninstall.ps1, README.md)
+  Office\            config.xml for installing PowerPoint with just a product key
+  Test decks\        six sample PowerPoints for trying it out
+
+
+BEFORE YOU START
+  [ ] All 3 monitors connected and arranged left to right in Windows Display settings
+  [ ] PC on the network (a DHCP reservation is best, so the control page address never changes)
+  [ ] Office / PowerPoint installed
+
+
+1. THE DISPLAY ACCOUNT
+  [ ] Create a local account for the room, e.g. "ConfRoom" (or use the one people already use for meetings)
+  [ ] Set it to sign in automatically. Easiest: Sysinternals Autologon
+        https://learn.microsoft.com/sysinternals/downloads/autologon
+      (it stores the password encrypted, not in plain text)
+  [ ] Sign in as that account
+
+
+2. POWERPOINT (important)
+  [ ] Install PowerPoint without a Microsoft account, using the Office\ folder:
+        - put the product key into Office\config.xml (replace XXXXX-XXXXX-...)
+        - download the Office Deployment Tool from Microsoft and extract it into Office\
+            https://www.microsoft.com/en-us/download/details.aspx?id=49117
+        - in an administrator PowerShell, in the Office folder:
+            .\setup.exe /configure .\config.xml
+        (installs PowerPoint only: no Word, Outlook, OneDrive or Teams)
+  [ ] As the display account, open PowerPoint once
+  [ ] Sign in / activate, and click through every first-run prompt (privacy, "what's new", etc.)
+  [ ] Close PowerPoint
+  Why: SlideWall runs PowerPoint invisibly to convert uploads. A prompt nobody can
+  see would make conversions hang.
+
+
+3. INSTALL SLIDEWALL
+  [ ] Copy this whole folder to the PC (e.g. to the Desktop)
+  [ ] Open PowerShell AS ADMINISTRATOR and run (change the path and account name to match):
+
+        cd "$env:USERPROFILE\Desktop\SlideWall-Setup\SlideWall"
+        Get-ChildItem -Recurse | Unblock-File
+        Set-ExecutionPolicy -Scope Process Bypass -Force
+        .\install.ps1 -User ConfRoom
+
+      -User is the account from step 1. If you are signed in as that account and it is
+      an administrator, you can leave -User off.
+      Add -Port 8090 if something else on the PC already uses port 8080.
+
+  The installer:
+    - copies SlideWall to C:\SlideWall
+    - opens port 8080 in Windows Firewall
+    - turns off sleep and the screen timeout
+    - creates a scheduled task "SlideWall" that starts it at sign-in and checks every
+      minute that it is still running
+
+
+4. FIRST RUN
+  [ ] If you installed while signed in as the display account, it is already running.
+      Otherwise, sign out and back in as that account (or reboot to test auto sign-in).
+  [ ] From YOUR laptop, browse to  http://<pc-name>:8080
+      (the pc name is shown at the end of the install output)
+  [ ] Choose the password for the control page
+  [ ] Click "Show monitor numbers" and check that 1, 2, 3 run left to right
+
+
+5. TEST CHECKLIST (things not yet tested on real hardware)
+  [ ] Upload a few of the test decks, then put a different one on each monitor
+  [ ] Each screen is truly full screen: no taskbar showing, no gaps, nothing on the wrong monitor
+  [ ] "5 - Announcements (old 4x3)" shows black bars at the sides, not stretched
+  [ ] "4 - Production Goals" shows 5 slides (its hidden slide is skipped)
+  [ ] "Same on every screen": all 3 change slides at the same moment
+  [ ] Ctrl+Alt+P at the room PC pauses (screens go away), and pressing it again brings them back
+  [ ] Moving the mouse over a slide shows the "Pause the displays" button, and the button works
+  [ ] Pause from the web page, then Resume
+  [ ] Make a small change to a deck in PowerPoint and use "Upload new version". The screen
+      switches to the new version and stays on the same monitor.
+  [ ] End the SlideWall process in Task Manager: it should come back within about a minute
+  [ ] Reboot the PC: it signs in by itself and the slides come back without touching anything
+  [ ] Unplug one monitor and plug it back in: slides return to the right screen
+
+
+6. RECOMMENDED WINDOWS SETTINGS (for the display account)
+  [ ] Settings > Accounts > Sign-in options > "If you've been away..." > Never
+  [ ] Turn off the screen saver and the lock screen timeout
+  [ ] Windows Update > Advanced options > Active hours: cover the work day
+  [ ] Notifications: Do not disturb (optional, keeps pop-ups off the slides)
+  [ ] BIOS: "Power on after AC loss" if the PC has it
+
+
+IF SOMETHING GOES WRONG
+  - The control page has an "Activity log" at the bottom, and a "Live check" link on each
+    monitor that shows exactly what that screen is drawing.
+  - Log files: C:\SlideWall\data\logs
+  - Settings and slideshows: C:\SlideWall\data  (back this folder up to keep the slideshows)
+  - Restart the program: control page > Settings > Restart, or the tray icon near the clock
+  - Update to a new version: run install.ps1 from the new folder (the data is kept)
+  - Remove it: run C:\SlideWall\uninstall.ps1 as administrator (add -RemoveData to delete the decks)

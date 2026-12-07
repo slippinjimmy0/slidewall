@@ -1,0 +1,619 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conference Room Displays</title>
+<script>
+  // Apply the saved theme before the page draws, so it doesn't flash.
+  try { if (localStorage.getItem('slidewall-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
+</script>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2330; --muted: #667085; --line: #e3e6eb;
+    --accent: #1565d8; --accent-ink: #ffffff; --accent-soft: #e8f0fc;
+    --warn: #b54708; --warn-soft: #fef0e1; --bad: #c0362c; --bad-soft: #fdecea;
+    --good: #1a7f4b; --good-soft: #e5f5ec; --screen: #0f1218;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  /* Light is the default; dark only when someone picks it with the toggle. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #12151b; --card: #1b1f27; --text: #e6e8ec; --muted: #98a1b0; --line: #2b313c;
+    --accent: #4c8ff0; --accent-soft: #1d2b42; --warn: #f0a254; --warn-soft: #3a2a17;
+    --bad: #f07167; --bad-soft: #3d1f1d; --good: #4cc38a; --good-soft: #183326; --screen: #07090c;
+    --shadow: none;
+  }
+  :root { color-scheme: light; }
+  .theme-btn { position: fixed; top: 14px; right: 16px; z-index: 15; }
+  #appView .theme-btn { position: static; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  header h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 99px; font-size: 13px; font-weight: 600; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.playing { background: var(--good-soft); color: var(--good); }
+  .pill.paused { background: var(--warn-soft); color: var(--warn); }
+  .pill.down { background: var(--bad-soft); color: var(--bad); }
+
+  .btn { border: 1px solid var(--line); background: var(--card); padding: 8px 14px; border-radius: 9px; cursor: pointer; font-weight: 550; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted); }
+  a.btn { color: var(--text); text-decoration: none; display: inline-block; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+  .btn.danger { color: var(--bad); }
+  .btn.small { padding: 5px 10px; font-size: 13px; border-radius: 7px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--warn-soft); color: var(--warn); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px; font-weight: 600; }
+  .banner .spacer { flex: 1; }
+  .banner.bad { background: var(--bad-soft); color: var(--bad); }
+
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; margin-bottom: 18px; }
+  section > h2 { font-size: 16px; margin: 0 0 4px; font-weight: 650; }
+  section > .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .monitors { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .monitors > * { max-width: 480px; } /* keeps a lone monitor's preview from being blown up past its real resolution */
+  .mon { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .mon-head { display: flex; align-items: baseline; gap: 8px; }
+  .mon-head b { font-size: 15px; }
+  .mon-head input { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; padding: 2px 6px; border-radius: 6px; color: var(--muted); }
+  .mon-head input:hover, .mon-head input:focus { border-color: var(--line); outline: none; color: var(--text); }
+  .screen { aspect-ratio: 16/9; background: var(--screen); border-radius: 6px; overflow: hidden; position: relative; display: grid; place-items: center; }
+  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .screen .off { color: #8d96a5; font-size: 13px; }
+  .screen .tag { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 99px; }
+  .screen.dim img { opacity: .35; }
+  .screen .over { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 14px; }
+  select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .mon-foot { color: var(--muted); font-size: 12px; }
+
+  .allbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .allbar select { width: auto; min-width: 220px; flex: 1; max-width: 360px; }
+
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; transition: .15s; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .grow { flex: 1; min-width: 200px; color: var(--muted); }
+  .drop label.secs { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+  input[type=number] { width: 72px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
+  .progress { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 10px; display: none; }
+  .progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+  .decks { margin-top: 14px; display: flex; flex-direction: column; }
+  .deck { display: grid; grid-template-columns: 136px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .deck:first-child { border-top: none; }
+  .deck .thumb { width: 136px; aspect-ratio: 16/9; background: var(--screen); border-radius: 6px; overflow: hidden; display: grid; place-items: center; cursor: pointer; position: relative; }
+  .deck .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .deck .thumb span { color: #8d96a5; font-size: 12px; }
+  .deck .name { font-weight: 600; border: 1px solid transparent; background: transparent; padding: 2px 6px; margin-left: -7px; border-radius: 6px; width: 100%; max-width: 420px; }
+  .deck .name:hover, .deck .name:focus { border-color: var(--line); outline: none; }
+  .deck .meta { color: var(--muted); font-size: 13px; display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
+  .deck .meta label { display: inline-flex; align-items: center; gap: 6px; }
+  .deck .meta input[type=number] { width: 62px; padding: 3px 6px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+  .badge.ready { background: var(--good-soft); color: var(--good); }
+  .badge.work { background: var(--accent-soft); color: var(--accent); }
+  .badge.error { background: var(--bad-soft); color: var(--bad); }
+  .badge.on { background: var(--accent-soft); color: var(--accent); }
+  .deck .err { color: var(--bad); font-size: 13px; margin-top: 4px; }
+  .deck .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 330px; }
+  .empty { color: var(--muted); text-align: center; padding: 26px 0 10px; }
+
+  details { border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
+  details:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  details .body { padding: 12px 0 4px; display: flex; flex-direction: column; gap: 10px; }
+  details input[type=password] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); width: 220px; max-width: 100%; }
+  .log { font: 12px/1.5 Consolas, ui-monospace, monospace; background: var(--bg); border-radius: 8px; padding: 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; }
+  .help li { margin-bottom: 4px; }
+  kbd { font: 12px Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
+
+  .menu { position: relative; }
+  .menu-list { position: absolute; right: 0; top: calc(100% + 6px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; z-index: 10; min-width: 220px; display: none; }
+  .menu.open .menu-list { display: block; }
+  .menu-list button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px; border-radius: 7px; cursor: pointer; }
+  .menu-list button:hover { background: var(--accent-soft); }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: flex-start; justify-content: center; padding: 30px 16px; z-index: 20; overflow: auto; }
+  .modal.open { display: flex; }
+  .modal-box { background: var(--card); border-radius: var(--radius); padding: 18px; width: 100%; max-width: 1000px; }
+  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .modal-head h3 { margin: 0; flex: 1; font-size: 17px; }
+  .slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .slides figure { margin: 0; }
+  .slides img { width: 100%; border-radius: 6px; background: var(--screen); display: block; aspect-ratio: 16/9; object-fit: contain; }
+  .slides figcaption { color: var(--muted); font-size: 12px; margin-top: 3px; }
+
+  .login { max-width: 380px; margin: 12vh auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow); }
+  .login h1 { font-size: 20px; margin: 0 0 6px; }
+  .login p { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+  .login input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); margin-bottom: 12px; }
+  .login .btn { width: 100%; padding: 10px; }
+  .login .msg { color: var(--bad); font-size: 13px; min-height: 18px; margin-top: 8px; }
+
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1d2330; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 30; max-width: calc(100% - 32px); }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 640px) {
+    .deck { grid-template-columns: 96px 1fr; }
+    .deck .thumb { width: 96px; }
+    .deck .actions { grid-column: 1 / -1; justify-content: flex-start; max-width: none; }
+    header h1 { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="hidden">
+  <button class="btn small theme-btn" data-theme-toggle type="button"></button>
+  <form class="login" id="loginForm">
+    <h1 id="loginTitle">Conference Room Displays</h1>
+    <p id="loginText">Enter the password to manage the screens.</p>
+    <input type="password" id="pw1" placeholder="Password" autocomplete="current-password" required>
+    <input type="password" id="pw2" placeholder="Type it again" autocomplete="new-password" class="hidden">
+    <button class="btn primary" type="submit" id="loginBtn">Sign in</button>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+</div>
+
+<div id="appView" class="wrap hidden">
+  <header>
+    <div>
+      <h1>Conference Room Displays</h1>
+      <div class="sub" id="sub"></div>
+    </div>
+    <span class="pill" id="statusPill"></span>
+    <div class="spacer"></div>
+    <button class="btn theme-btn" data-theme-toggle type="button"></button>
+    <button class="btn" id="identifyBtn" title="Shows a big number on each screen for a few seconds">Show monitor numbers</button>
+    <div class="menu" id="pauseMenu">
+      <button class="btn warn" id="pauseBtn">Pause screens ▾</button>
+      <div class="menu-list">
+        <button data-min="30">For 30 minutes</button>
+        <button data-min="60">For 1 hour</button>
+        <button data-min="120">For 2 hours</button>
+        <button data-min="240">For 4 hours</button>
+        <button data-min="morning">Until tomorrow at 7 AM</button>
+        <button data-min="0">Until I resume them</button>
+      </div>
+    </div>
+    <button class="btn primary hidden" id="resumeBtn">Resume screens</button>
+  </header>
+
+  <div class="banner hidden" id="pausedBanner">
+    <span id="pausedText"></span>
+    <div class="spacer"></div>
+    <button class="btn primary" id="resumeBtn2">Resume now</button>
+  </div>
+  <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
+
+  <section>
+    <h2>What's on each screen</h2>
+    <p class="hint">Monitors are numbered left to right. Pick a slideshow for each one, or "Nothing" to leave it off.</p>
+    <div class="monitors" id="monitors"></div>
+    <div class="allbar">
+      <b>Same on every screen:</b>
+      <select id="allSelect"></select>
+      <button class="btn" id="allBtn">Apply to all</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Slideshow library</h2>
+    <p class="hint">Upload PowerPoint files here. To update one (like a new week's calendar), use <b>Upload new version</b> so it stays on the same screens.</p>
+    <div class="drop" id="drop">
+      <div class="grow">Drag a PowerPoint file here, or</div>
+      <label class="secs">Seconds per slide <input type="number" id="uploadSecs" min="2" max="3600" value="10"></label>
+      <button class="btn primary" id="chooseBtn">Choose file…</button>
+      <input type="file" id="fileInput" accept=".pptx,.ppt,.pptm,.ppsx,.pps,.ppsm,.potx" class="hidden">
+    </div>
+    <div class="progress" id="progress"><div></div></div>
+    <div class="decks" id="decks"></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Using the screens in a meeting</summary>
+      <div class="body help">
+        <ul style="margin:0;padding-left:20px">
+          <li>At the conference room PC, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, or move the mouse and click <b>Pause the displays</b>. The slideshows get out of the way.</li>
+          <li>They come back on their own after <b id="helpMins">2 hours</b>, or sooner by pressing <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> again or using Resume on this page.</li>
+          <li>The blue three-screen icon near the clock on that PC also has Pause and Resume.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Settings</summary>
+      <div class="body">
+        <div class="row">When someone pauses from the room, bring the slides back after
+          <select id="defaultPause" style="width:auto">
+            <option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
+            <option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option>
+            <option value="480">8 hours</option>
+          </select>
+        </div>
+        <form class="row" id="pwForm">
+          Change password:
+          <input type="password" id="pwCur" placeholder="Current password" autocomplete="current-password" required>
+          <input type="password" id="pwNew" placeholder="New password" autocomplete="new-password" required>
+          <button class="btn" type="submit">Change</button>
+        </form>
+        <div class="row">
+          <span>Software version <b id="verNow"></b>. <span id="updResult" class="hint"></span></span>
+        </div>
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="autoUpdate" style="width:auto"> Install updates automatically overnight (around 3 AM)
+          </label>
+          <button class="btn" id="updateBtn">Check for updates now</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="restartBtn">Restart the display program</button>
+          <button class="btn" id="logoutBtn">Sign out</button>
+        </div>
+      </div>
+    </details>
+    <details id="logDetails">
+      <summary>Activity log</summary>
+      <div class="body"><div class="log" id="log">Loading…</div></div>
+    </details>
+  </section>
+</div>
+
+<div class="modal" id="previewModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="previewTitle"></h3><button class="btn" id="previewClose">Close</button></div>
+    <div class="slides" id="previewSlides"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let state = null, pollTimer = null, replaceTarget = null;
+
+// ---------- helpers ----------
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method, headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401 && !url.startsWith('/api/auth/')) { showLogin(); throw new Error('Please sign in.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status}).`);
+  return data;
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500);
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+function fmtWhen(iso) {
+  const d = new Date(iso), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
+  if (sameDay) return fmtTime(iso);
+  if (d.toDateString() === tomorrow.toDateString()) return 'tomorrow at ' + fmtTime(iso);
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' at ' + fmtTime(iso);
+}
+const fmtDate = iso => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+const prettyMins = m => m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : (m > 60 ? `${Math.floor(m / 60)}½ hours` : `${m} minutes`);
+// Don't redraw a part of the page while someone is typing in it.
+const busy = el => el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName);
+
+// ---------- light / dark toggle ----------
+function paintThemeButtons() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.querySelectorAll('[data-theme-toggle]').forEach(b => {
+    b.textContent = dark ? '☀ Light mode' : '☾ Dark mode';
+    b.title = dark ? 'Switch to the light theme' : 'Switch to the dark theme';
+  });
+}
+document.querySelectorAll('[data-theme-toggle]').forEach(b => b.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('slidewall-theme', dark ? 'dark' : 'light'); } catch {}
+  paintThemeButtons();
+}));
+paintThemeButtons();
+
+// ---------- sign in ----------
+async function boot() {
+  const s = await api('GET', '/api/auth/status');
+  if (!s.signedIn) return showLogin(!s.passwordSet);
+  showApp();
+}
+function showLogin(firstTime) {
+  clearInterval(pollTimer);
+  $('#appView').classList.add('hidden');
+  $('#loginView').classList.remove('hidden');
+  const setup = !!firstTime;
+  $('#loginForm').dataset.setup = setup ? '1' : '';
+  $('#loginTitle').textContent = setup ? 'Set up the display password' : 'Conference Room Displays';
+  $('#loginText').textContent = setup ? 'Pick a password for this page. You\'ll use it to manage the screens from any computer in the office.' : 'Enter the password to manage the screens.';
+  $('#pw2').classList.toggle('hidden', !setup);
+  $('#pw2').required = setup;
+  $('#pw1').autocomplete = setup ? 'new-password' : 'current-password';
+  $('#loginBtn').textContent = setup ? 'Save password' : 'Sign in';
+  $('#pw1').focus();
+}
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const setup = !!e.target.dataset.setup, pw = $('#pw1').value;
+  $('#loginMsg').textContent = '';
+  if (setup && pw !== $('#pw2').value) { $('#loginMsg').textContent = 'The two passwords don\'t match.'; return; }
+  try {
+    await api('POST', setup ? '/api/auth/setup' : '/api/auth/login', { password: pw });
+    $('#pw1').value = $('#pw2').value = '';
+    showApp();
+  } catch (err) { $('#loginMsg').textContent = err.message; }
+});
+function showApp() {
+  $('#loginView').classList.add('hidden');
+  $('#appView').classList.remove('hidden');
+  refresh();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(refresh, 3000);
+}
+
+// ---------- rendering ----------
+async function refresh() {
+  try {
+    state = await api('GET', '/api/state');
+    $('#downBanner').classList.toggle('hidden', state.healthy);
+    render();
+  } catch (e) {
+    if (e.message !== 'Please sign in.') $('#downBanner').classList.remove('hidden');
+  }
+}
+
+function deckOptions(selected, noneLabel) {
+  const ready = state.decks.filter(d => d.version > 0);
+  return `<option value="">${esc(noneLabel)}</option>` + ready.map(d =>
+    `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
+}
+
+function render() {
+  const s = state;
+  $('#sub').textContent = `${s.computer} · ${s.monitors.length} monitor${s.monitors.length === 1 ? '' : 's'} connected`;
+  const pill = $('#statusPill');
+  pill.className = 'pill ' + (!s.healthy ? 'down' : s.paused ? 'paused' : 'playing');
+  pill.textContent = !s.healthy ? 'Not responding' : s.paused ? 'Paused' : 'Playing';
+  $('#pauseMenu').classList.toggle('hidden', s.paused);
+  $('#resumeBtn').classList.toggle('hidden', !s.paused);
+  $('#pausedBanner').classList.toggle('hidden', !s.paused);
+  $('#pausedText').textContent = s.resumeAt
+    ? `The screens are paused. Slides come back ${/^\d/.test(fmtWhen(s.resumeAt)) ? 'at ' : ''}${fmtWhen(s.resumeAt)}.`
+    : 'The screens are paused until someone resumes them.';
+  $('#helpMins').textContent = prettyMins(s.defaultPauseMinutes);
+  if (!busy($('#defaultPause').parentElement)) $('#defaultPause').value = String(s.defaultPauseMinutes);
+  $('#verNow').textContent = s.version;
+  if (!busy($('#autoUpdate').parentElement)) $('#autoUpdate').checked = s.autoUpdate;
+  $('#updResult').textContent = s.updateChecking ? 'Checking for updates…'
+    : s.lastUpdateCheck ? `${s.lastUpdateResult || ''} (checked ${fmtWhen(s.lastUpdateCheck)})` : '';
+
+  // Monitors
+  const mons = $('#monitors');
+  if (!busy(mons)) {
+    mons.innerHTML = s.monitors.length ? s.monitors.map(m => {
+      const deck = s.decks.find(d => d.id === m.deckId);
+      let screen;
+      if (!deck) screen = `<span class="off">Off</span>`;
+      else if (!m.thumb) screen = `<span class="off">Preparing slides…</span>`;
+      else screen = `<img src="${m.thumb}" alt="">` +
+        (s.paused ? `<div class="over">Paused</div>` : `<span class="tag">Slide ${m.slide} of ${m.slideCount}</span>`);
+      return `<div class="mon">
+        <div class="mon-head"><b>Monitor ${m.number}</b>
+          <input value="${esc(m.name)}" placeholder="Add a name…" data-mon-name="${m.number}" maxlength="40"></div>
+        <div class="screen ${s.paused && deck ? 'dim' : ''}">${screen}</div>
+        <select data-mon="${m.number}">${deckOptions(m.deckId, 'Nothing (screen off)')}</select>
+        <div class="mon-foot">${m.width}×${m.height}${m.primary ? ' · main display' : ''}${deck ? ` · ${deck.seconds}s per slide` : ''}
+          · <a href="/api/monitors/${m.number}/capture" target="_blank" title="See exactly what this screen is showing right now" style="color:inherit">Live check</a></div>
+      </div>`;
+    }).join('') : '<div class="empty">No monitors detected on the display PC.</div>';
+  }
+  const allSel = $('#allSelect');
+  if (!busy(allSel.parentElement)) {
+    const cur = allSel.value;
+    allSel.innerHTML = `<option value="" disabled ${cur ? '' : 'selected'}>Choose a slideshow…</option>` +
+      s.decks.filter(d => d.version > 0).map(d => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+      `<option value="__off" ${cur === '__off' ? 'selected' : ''}>Nothing (all screens off)</option>`;
+  }
+
+  // Library
+  const decks = $('#decks');
+  if (!busy(decks)) {
+    decks.innerHTML = s.decks.length ? s.decks.map(d => {
+      const status = d.status === 'ready' ? '' :
+        d.status === 'error' ? `<span class="badge error">Couldn't convert</span>` :
+        `<span class="badge work">${d.status === 'queued' ? 'Waiting to convert…' : 'Converting…'}</span>`;
+      const on = d.showingOn.length ? `<span class="badge on">On monitor${d.showingOn.length > 1 ? 's' : ''} ${d.showingOn.join(', ')}</span>` : '';
+      return `<div class="deck">
+        <div class="thumb" data-preview="${d.id}" title="See all slides">${d.thumb ? `<img src="${d.thumb}" alt="">` : `<span>${d.status === 'error' ? 'No preview' : 'Converting…'}</span>`}</div>
+        <div>
+          <input class="name" value="${esc(d.name)}" data-deck-name="${d.id}" maxlength="80" title="Click to rename">
+          <div class="meta">
+            ${d.slideCount ? `<span>${d.slideCount} slide${d.slideCount === 1 ? '' : 's'}</span>` : ''}
+            <label>Seconds per slide <input type="number" min="2" max="3600" value="${d.seconds}" data-deck-secs="${d.id}"></label>
+            <span title="${esc(d.fileName)}">Uploaded ${fmtDate(d.uploadedAt)}</span>
+            ${on}${status}
+          </div>
+          ${d.status === 'error' && d.error ? `<div class="err">${esc(d.error)}</div>` : ''}
+        </div>
+        <div class="actions">
+          ${d.version > 0 ? `<button class="btn small" data-all="${d.id}">Show on all screens</button>` : ''}
+          <button class="btn small" data-replace="${d.id}">Upload new version</button>
+          ${d.status === 'error' ? `<button class="btn small" data-retry="${d.id}">Try again</button>` : ''}
+          <a class="btn small" href="/api/decks/${d.id}/download" style="text-decoration:none">Download</a>
+          <button class="btn small danger" data-delete="${d.id}">Delete</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="empty">No slideshows yet. Upload a PowerPoint to get started.</div>';
+  }
+}
+
+// ---------- monitor actions ----------
+$('#monitors').addEventListener('change', async e => {
+  const sel = e.target.closest('[data-mon]');
+  const name = e.target.closest('[data-mon-name]');
+  try {
+    if (sel) { await api('PUT', `/api/monitors/${sel.dataset.mon}`, { deckId: sel.value || null }); toast('Updated'); }
+    if (name) { await api('PUT', `/api/monitors/${name.dataset.monName}`, { name: name.value }); }
+    e.target.blur();
+    refresh();
+  } catch (err) { toast(err.message); }
+});
+$('#monitors').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+$('#allBtn').addEventListener('click', async () => {
+  const v = $('#allSelect').value;
+  if (!v) return toast('Choose a slideshow first.');
+  await setAll(v === '__off' ? null : v);
+  $('#allSelect').value = '';
+});
+async function setAll(deckId) {
+  try {
+    await api('PUT', '/api/monitors', { deckId });
+    toast(deckId ? 'Showing on every screen' : 'All screens off');
+    refresh();
+  } catch (err) { toast(err.message); }
+}
+$('#identifyBtn').addEventListener('click', async () => {
+  try { await api('POST', '/api/identify'); toast('Look at the screens: each one shows its number for a few seconds.'); }
+  catch (err) { toast(err.message); }
+});
+
+// ---------- pause ----------
+$('#pauseBtn').addEventListener('click', e => { e.stopPropagation(); $('#pauseMenu').classList.toggle('open'); });
+document.addEventListener('click', () => $('#pauseMenu').classList.remove('open'));
+$('#pauseMenu .menu-list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-min]'); if (!b) return;
+  let minutes = b.dataset.min;
+  if (minutes === 'morning') {
+    const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(7, 0, 0, 0);
+    minutes = Math.ceil((t - new Date()) / 60000);
+  }
+  try { await api('POST', '/api/pause', { minutes: Number(minutes) || null }); toast('Screens paused'); refresh(); }
+  catch (err) { toast(err.message); }
+});
+for (const id of ['#resumeBtn', '#resumeBtn2'])
+  $(id).addEventListener('click', async () => {
+    try { await api('POST', '/api/resume'); toast('Screens resumed'); refresh(); } catch (err) { toast(err.message); }
+  });
+
+// ---------- upload ----------
+const fileInput = $('#fileInput');
+$('#chooseBtn').addEventListener('click', () => { replaceTarget = null; fileInput.click(); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) upload(fileInput.files[0], replaceTarget); fileInput.value = ''; });
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) upload(f, null); });
+
+function upload(file, deckId) {
+  const fd = new FormData();
+  fd.append('file', file);
+  if (!deckId) fd.append('seconds', $('#uploadSecs').value);
+  const bar = $('#progress'), fill = bar.firstElementChild;
+  bar.style.display = 'block'; fill.style.width = '0';
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', deckId ? `/api/decks/${deckId}/file` : '/api/decks');
+  xhr.upload.onprogress = e => { if (e.lengthComputable) fill.style.width = (100 * e.loaded / e.total) + '%'; };
+  xhr.onload = () => {
+    bar.style.display = 'none';
+    if (xhr.status === 401) return showLogin();
+    let data = {}; try { data = JSON.parse(xhr.responseText); } catch {}
+    if (xhr.status >= 300) return toast(data.error || 'Upload failed.');
+    toast(deckId ? 'New version uploaded. It will switch over once it\'s converted.' : 'Uploaded. Converting the slides; this takes a minute or two.');
+    refresh();
+  };
+  xhr.onerror = () => { bar.style.display = 'none'; toast('Upload failed. Is the display PC on?'); };
+  xhr.send(fd);
+}
+
+// ---------- library actions ----------
+$('#decks').addEventListener('click', async e => {
+  const t = e.target.closest('button,[data-preview]'); if (!t) return;
+  const d = id => state.decks.find(x => x.id === id);
+  try {
+    if (t.dataset.all) await setAll(t.dataset.all);
+    else if (t.dataset.replace) { replaceTarget = t.dataset.replace; fileInput.click(); }
+    else if (t.dataset.retry) { await api('POST', `/api/decks/${t.dataset.retry}/convert`); toast('Trying again…'); refresh(); }
+    else if (t.dataset.delete) {
+      const deck = d(t.dataset.delete);
+      const where = deck.showingOn.length ? ` It's showing on monitor ${deck.showingOn.join(', ')}, which will go blank.` : '';
+      if (!confirm(`Delete "${deck.name}"?${where}`)) return;
+      await api('DELETE', `/api/decks/${deck.id}`); toast('Deleted'); refresh();
+    }
+    else if (t.dataset.preview) openPreview(d(t.dataset.preview));
+  } catch (err) { toast(err.message); }
+});
+$('#decks').addEventListener('change', async e => {
+  const n = e.target.dataset.deckName, s = e.target.dataset.deckSecs;
+  try {
+    if (n) await api('PUT', `/api/decks/${n}`, { name: e.target.value });
+    if (s) await api('PUT', `/api/decks/${s}`, { seconds: Number(e.target.value) });
+    toast('Saved');
+    e.target.blur();
+    refresh();
+  } catch (err) { toast(err.message); }
+});
+$('#decks').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+
+function openPreview(deck) {
+  if (!deck || !deck.version) return;
+  $('#previewTitle').textContent = `${deck.name}: ${deck.slideCount} slides`;
+  $('#previewSlides').innerHTML = Array.from({ length: deck.slideCount }, (_, i) =>
+    `<figure><a href="/api/decks/${deck.id}/slides/${i + 1}?v=${deck.version}" target="_blank"><img loading="lazy" src="/api/decks/${deck.id}/thumbs/${i + 1}?v=${deck.version}" alt=""></a><figcaption>Slide ${i + 1}</figcaption></figure>`).join('');
+  $('#previewModal').classList.add('open');
+}
+$('#previewClose').addEventListener('click', () => $('#previewModal').classList.remove('open'));
+$('#previewModal').addEventListener('click', e => { if (e.target.id === 'previewModal') e.target.classList.remove('open'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#previewModal').classList.remove('open'); });
+
+// ---------- settings ----------
+$('#defaultPause').addEventListener('change', async e => {
+  try { await api('PUT', '/api/settings', { defaultPauseMinutes: Number(e.target.value) }); toast('Saved'); e.target.blur(); refresh(); }
+  catch (err) { toast(err.message); }
+});
+$('#pwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('POST', '/api/password', { current: $('#pwCur').value, new: $('#pwNew').value });
+    $('#pwCur').value = $('#pwNew').value = ''; toast('Password changed');
+  } catch (err) { toast(err.message); }
+});
+$('#autoUpdate').addEventListener('change', async e => {
+  try { await api('PUT', '/api/settings', { autoUpdate: e.target.checked }); toast('Saved'); e.target.blur(); refresh(); }
+  catch (err) { toast(err.message); }
+});
+$('#updateBtn').addEventListener('click', async e => {
+  const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Checking…';
+  try { const r = await api('POST', '/api/update/check'); toast(r.message); refresh(); }
+  catch (err) { toast(err.message); }
+  finally { btn.disabled = false; btn.textContent = 'Check for updates now'; }
+});
+$('#restartBtn').addEventListener('click', async () => {
+  if (!confirm('Restart the display program? The screens go blank for a few seconds.')) return;
+  try { await api('POST', '/api/restart'); toast('Restarting…'); } catch (err) { toast(err.message); }
+});
+$('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/auth/logout'); showLogin(false); });
+$('#logDetails').addEventListener('toggle', async e => {
+  if (!e.target.open) return;
+  try { $('#log').textContent = (await api('GET', '/api/log')).join('\n') || 'Nothing yet.'; } catch (err) { $('#log').textContent = err.message; }
+});
+
+boot().catch(() => showLogin(false));
+</script>
+</body>
+</html>

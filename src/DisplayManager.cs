@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+
+namespace SlideWall;
+
+/// <summary>
+/// Owns the player windows (one per monitor), keeps them showing the right slide, handles
+/// pause/resume, the tray icon and the Ctrl+Alt+P hotkey, and repairs itself every few seconds.
+/// Everything here runs on the UI thread; other threads call in through the public methods.
+/// </summary>
+public sealed class DisplayManager
+{
+    const int HotkeyId = 0x5157;
+
+    readonly Store _store;
+    readonly bool _testMode;
+    readonly int _port;
+    readonly List<PlayerWindow> _windows = new();
+    Dispatcher _ui = null!;
+    DispatcherTimer _timer = null!;
+    Forms.NotifyIcon? _tray;
+    Forms.ToolStripMenuItem? _statusItem;
+    HwndSource? _hotkeyWindow;
+    int _ticks;
+    volatile IReadOnlyList<MonitorInfo> _monitors = Array.Empty<MonitorInfo>();
+    bool _refreshQueued;
+
+    public DateTime LastHeartbeatUtc { get; private set; } = DateTime.UtcNow;
+    public IReadOnlyList<MonitorInfo> Monitors => _monitors;
+
+    public DisplayManager(Store store, bool testMode, int port)
+    {
+        _store = store;
+        _testMode = testMode;
+        _port = port;
+    }
+
+    public void Start()
+    {
+        _ui = Dispatcher.CurrentDispatcher;
+        RebuildWindows();
+        SetupTray();
+        SetupHotkey();
+
+        _store.Changed += QueueRefresh;
+        SystemEvents.DisplaySettingsChanged += (_, _) => _ui.BeginInvoke(() =>
+        {
+            Log.Info("Display settings changed; re-detecting monitors");
+            RebuildWindows();
+        });
+        SystemEvents.PowerModeChanged += (_, e) =>
+        {
+            if (e.Mode == PowerModes.Resume) _ui.BeginInvoke(RebuildWindows);
+        };
+
+        _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
+        _timer.Tick += (_, _) => Tick();
+        _timer.Start();
+        Log.Info($"Display manager started with {_monitors.Count} monitor(s){(_testMode ? " in test-window mode" : "")}");
+    }
+
+    // ---------- called from any thread ----------
+
+    public void Pause(int? minutes, string by)
+    {
+        _store.Update(s =>
+        {
+            s.Paused = true;
+            s.ResumeAtUtc = minutes is > 0 ? DateTime.UtcNow.AddMinutes(minutes.Value) : null;
+        });
+        Log.Info(minutes is > 0 ? $"Paused for {minutes} min ({by})" : $"Paused until resumed ({by})");
+    }
+
+    public void Resume(string by)
+    {
+        _store.Update(s => { s.Paused = false; s.ResumeAtUtc = null; });
+        Log.Info($"Resumed ({by})");
+    }
+
+    public void Identify() => _ui.BeginInvoke(() =>
+    {
+        var names = _store.Snapshot().MonitorNames;
+        foreach (var w in _windows)
+        {
+            var label = names.TryGetValue(w.Monitor.Number, out var n) && !string.IsNullOrWhiteSpace(n)
+                ? $"{w.Monitor.Number}\n{n}" : w.Monitor.Number.ToString();
+            w.Identify(label, TimeSpan.FromSeconds(8));
+        }
+        Refresh();
+    });
+
+    /// <summary>
+    /// What a monitor's window is really drawing right now, as a JPEG (null if that monitor doesn't exist).
+    /// Rendered by the app itself, so it works whatever else is on screen.
+    /// </summary>
+    public byte[]? Capture(int monitorNumber) => _ui.Invoke(() =>
+    {
+        var w = _windows.FirstOrDefault(x => x.Monitor.Number == monitorNumber);
+        return w?.CaptureJpeg(960);
+    }, DispatcherPriority.Normal, System.Threading.CancellationToken.None, TimeSpan.FromSeconds(5));
+
+    void QueueRefresh()
+    {
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        _ui.BeginInvoke(() => { _refreshQueued = false; Refresh(); });
+    }
+
+    // ---------- UI thread ----------
+
+    void Tick()
+    {
+        LastHeartbeatUtc = DateTime.UtcNow;
+        _ticks++;
+
+        var state = _store.Snapshot();
+        if (state.Paused && state.ResumeAtUtc is { } until && DateTime.UtcNow >= until)
+        {
+            Resume("pause time ended");
+            return; // Resume triggers a refresh
+        }
+
+        // Every 10 s: notice plugged/unplugged/rearranged monitors even if Windows didn't say so.
+        if (_ticks % 10 == 0)
+        {
+            var now = Native.GetMonitors();
+            if (!now.SequenceEqual(_monitors))
+            {
+                Log.Info("Monitor layout changed; rebuilding windows");
+                RebuildWindows();
+                return;
+            }
+        }
+
+        Refresh(state);
+
+        // Every 30 s: push windows back on top / into place in case something moved them.
+        if (_ticks % 30 == 0)
+            foreach (var w in _windows.Where(w => w.IsVisible)) w.Place();
+
+        UpdateTray(state);
+    }
+
+    void Refresh() => Refresh(_store.Snapshot());
+
+    void Refresh(AppState state)
+    {
+        var now = DateTime.UtcNow;
+        bool paused = state.IsPaused(now);
+        foreach (var w in _windows)
+        {
+            try
+            {
+                state.Assignments.TryGetValue(w.Monitor.Number, out var deckId);
+                var deck = deckId == null ? null : state.Decks.FirstOrDefault(d => d.Id == deckId);
+                bool hasSlides = deck is { Version: > 0, SlideCount: > 0 };
+
+                if (w.Identifying)
+                {
+                    if (hasSlides) w.ShowSlide(_store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1));
+                    w.SetVisible(true);
+                    continue;
+                }
+                if (paused || !hasSlides)
+                {
+                    w.SetVisible(false);
+                    w.ClearSlide();
+                    continue;
+                }
+                var path = _store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1);
+                if (w.ShowSlide(path)) w.SetVisible(true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Monitor {w.Monitor.Number}: refresh failed", ex);
+            }
+        }
+    }
+
+    void RebuildWindows()
+    {
+        var monitors = Native.GetMonitors();
+        // Reuse existing windows where possible; close extras, add new ones.
+        while (_windows.Count > monitors.Count)
+        {
+            var w = _windows[^1];
+            _windows.RemoveAt(_windows.Count - 1);
+            try { w.Close(); } catch { }
+        }
+        for (int i = 0; i < monitors.Count; i++)
+        {
+            if (i < _windows.Count) _windows[i].MoveTo(monitors[i]);
+            else _windows.Add(new PlayerWindow(monitors[i], _testMode, () => PauseFromRoom()));
+        }
+        _monitors = monitors;
+        Refresh();
+    }
+
+    void PauseFromRoom()
+    {
+        int minutes = _store.Snapshot().DefaultPauseMinutes;
+        Pause(minutes, "in the room");
+        _tray?.ShowBalloonTip(8000, "Displays paused",
+            $"Slides will come back on their own in {Pretty(minutes)}. Press Ctrl+Alt+P again to bring them back sooner.",
+            Forms.ToolTipIcon.Info);
+    }
+
+    void TogglePauseFromHotkey()
+    {
+        if (_store.Snapshot().IsPaused(DateTime.UtcNow)) Resume("Ctrl+Alt+P");
+        else PauseFromRoom();
+    }
+
+    static string Pretty(int minutes) =>
+        minutes % 60 == 0 ? $"{minutes / 60} hour{(minutes == 60 ? "" : "s")}" : $"{minutes} minutes";
+
+    // ---------- tray icon ----------
+
+    void SetupTray()
+    {
+        _statusItem = new Forms.ToolStripMenuItem("SlideWall") { Enabled = false };
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(_statusItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Pause the displays", null, (_, _) => PauseFromRoom());
+        menu.Items.Add("Pause until I resume", null, (_, _) => Pause(null, "tray menu"));
+        menu.Items.Add("Resume the displays", null, (_, _) => Resume("tray menu"));
+        menu.Items.Add("Show monitor numbers", null, (_, _) => Identify());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Open the control page", null, (_, _) =>
+            Process.Start(new ProcessStartInfo($"http://localhost:{_port}/") { UseShellExecute = true }));
+
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = MakeIcon(),
+            Text = "SlideWall",
+            Visible = true,
+            ContextMenuStrip = menu,
+        };
+        _tray.DoubleClick += (_, _) => TogglePauseFromHotkey();
+        System.Windows.Application.Current.Exit += (_, _) => { if (_tray != null) _tray.Visible = false; };
+    }
+
+    void UpdateTray(AppState state)
+    {
+        if (_tray == null || _statusItem == null) return;
+        string status = !state.IsPaused(DateTime.UtcNow) ? "Playing"
+            : state.ResumeAtUtc is { } until ? $"Paused until {until.ToLocalTime():h:mm tt}" : "Paused";
+        if (_statusItem.Text != "SlideWall: " + status)
+        {
+            _statusItem.Text = "SlideWall: " + status;
+            _tray.Text = "SlideWall: " + status;
+        }
+    }
+
+    static Drawing.Icon MakeIcon()
+    {
+        using var bmp = new Drawing.Bitmap(32, 32);
+        using (var g = Drawing.Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Drawing.Color.Transparent);
+            using var fill = new Drawing.SolidBrush(Drawing.Color.FromArgb(20, 110, 220));
+            g.FillRectangle(fill, 1, 9, 9, 14);
+            g.FillRectangle(fill, 11, 7, 10, 18);
+            g.FillRectangle(fill, 22, 9, 9, 14);
+        }
+        return Drawing.Icon.FromHandle(bmp.GetHicon());
+    }
+
+    // ---------- Ctrl+Alt+P ----------
+
+    void SetupHotkey()
+    {
+        var p = new HwndSourceParameters("SlideWallHotkey") { ParentWindow = new IntPtr(-3) }; // message-only window
+        _hotkeyWindow = new HwndSource(p);
+        _hotkeyWindow.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+        {
+            if (msg == Native.WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+            {
+                handled = true;
+                TogglePauseFromHotkey();
+            }
+            return IntPtr.Zero;
+        });
+        if (!Native.RegisterHotKey(_hotkeyWindow.Handle, HotkeyId,
+                Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, 0x50 /* P */))
+            Log.Error("Could not register Ctrl+Alt+P (another program may be using it). Esc on the slides and the tray icon still work.");
+    }
+}

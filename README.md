@@ -1,0 +1,73 @@
+﻿# SlideWall
+
+Plays PowerPoint slideshows full-screen on the conference room monitors (a different one on each screen, or the same one on all), managed from a web page on any computer in the office.
+
+- **Upload** a PowerPoint from the web page. SlideWall uses PowerPoint on the display PC to turn each slide into an image (hidden slides are skipped). This takes a few seconds per deck.
+- **Pick** what plays on each monitor, or put one deck on every screen. Monitors are numbered left to right; **Show monitor numbers** flashes the number on each screen.
+- **Seconds per slide** is set per deck and takes effect right away. Screens showing the same deck change slides at the same moment.
+- **Upload new version** replaces a deck (like this week's calendar) and keeps it on the same screens. The old slides keep playing until the new ones are ready.
+- **Pause** gets the slideshows out of the way for a meeting:
+  - in the room: **Ctrl+Alt+P** (press again to resume), or move the mouse and click **Pause the displays**, or use the tray icon
+  - on the web page: pause for 30 min to 4 hours, until 7 AM tomorrow, or until resumed
+  - a pause started in the room ends on its own after 2 hours (changeable under Settings), so nobody has to remember to turn the screens back on
+- **Live check** on each monitor card shows exactly what that screen is drawing right now.
+
+## How it stays running
+
+| Problem | What happens |
+|---|---|
+| PC reboots (updates, power cut) | Windows signs in automatically and the scheduled task starts SlideWall |
+| SlideWall crashes or is closed | The scheduled task checks every minute and starts it again |
+| The display code freezes | A watchdog inside SlideWall notices within 90 seconds and restarts it |
+| Monitor unplugged, replugged or rearranged | Detected within 10 seconds; windows are rebuilt on the right screens |
+| Something pops up over the slides | Every 30 seconds the slide windows are put back on top |
+| PowerPoint hangs during a conversion | Closed after 8 minutes (only if SlideWall opened it, never during a meeting) and the deck is marked as failed with a "Try again" button |
+| Web page part fails | Restarts itself after 30 seconds; the screens keep playing regardless |
+
+Pauses, assignments and slides are saved to disk, so a restart picks up where it left off, including staying paused.
+
+## Setting up the conference room PC
+
+1. **Windows account.** Use a local account that signs in automatically. Set up auto sign-in with [Sysinternals Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon), which stores the password encrypted.
+2. **PowerPoint.** Install Office and **open PowerPoint once as that account**. Sign in or activate it and dismiss any first-run prompts. Conversion runs PowerPoint in the background, and a prompt it can't see would make it hang.
+3. **Install SlideWall.** Copy `SlideWall-x.y.z.zip` over, unzip it, then in an **administrator** PowerShell in that folder run:
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\install.ps1 -User ConfRoom
+   ```
+   (`-User` is the auto sign-in account. Add `-Port 8090` if 8080 is taken.)
+4. **Set the password.** Browse to `http://<pc-name>:8080` from any computer. The first visit asks you to choose the password.
+5. **Recommended Windows settings** for that account:
+   - Settings → Accounts → Sign-in options → *If you've been away, when should Windows require you to sign in again?* → **Never**
+   - Turn off the screen saver and lock screen timeout
+   - Windows Update → Advanced → set **active hours** to cover the work day
+   - Notifications → Do not disturb on (optional)
+   - In the BIOS, set *power on after power loss* if available
+6. **Static address.** Give the PC a DHCP reservation so the control page address never changes. Bookmark it for whoever manages the screens.
+
+To **update** SlideWall, run `install.ps1` from the new version's folder. Slideshows and settings in `C:\SlideWall\data` are kept.
+To **remove** it, run `C:\SlideWall\uninstall.ps1` as administrator (add `-RemoveData` to delete the slideshows too).
+
+## Files
+
+```
+C:\SlideWall\SlideWall.exe      the program (self-contained, no .NET install needed)
+C:\SlideWall\data\state.json    settings, assignments, password hash
+C:\SlideWall\data\decks\<id>\   uploaded file + converted slide images
+C:\SlideWall\data\logs\         daily logs, kept 14 days (also under "Activity log" on the web page)
+```
+
+## For developers
+
+- C# / .NET 10: WPF for the screen windows, ASP.NET Core (Kestrel) for the web page, both in one process.
+- `build.ps1` produces `dist\SlideWall-<version>.zip`.
+- Run locally without taking over your monitors:
+  `SlideWall.exe --test-windows --port 8089 --data C:\temp\swdata`
+  (each monitor becomes a small tile in the top-left corner)
+- Command-line options: `--port <n>` (default 8080), `--data <folder>` (default `data` next to the exe), `--test-windows`.
+
+## Updates
+
+SlideWall updates itself from this repository's GitHub releases. Every night around 3 AM it checks for a newer release, downloads it, test-starts it, swaps it in and restarts (a few seconds of blank screens). Slideshows and settings are kept. The control page's Settings section shows the version, has a **Check for updates now** button, and can turn automatic updates off.
+
+To publish a new version: push a tag such as `v1.2.0`. The release workflow builds `SlideWall-<version>.zip` (full install package) and `SlideWall-app-<version>.zip` (what the updater downloads) and attaches them to a GitHub release.

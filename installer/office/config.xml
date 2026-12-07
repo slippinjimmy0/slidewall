@@ -1,0 +1,15 @@
+<Configuration>
+  <Add OfficeClientEdition="64" Channel="Current">
+    <Product ID="HomeBusiness2024Retail" PIDKEY="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX">
+      <Language ID="en-us" />
+      <ExcludeApp ID="Word" />
+      <ExcludeApp ID="Excel" />
+      <ExcludeApp ID="Outlook" />
+      <ExcludeApp ID="OneNote" />
+      <ExcludeApp ID="OneDrive" />
+      <ExcludeApp ID="Teams" />
+    </Product>
+  </Add>
+  <Updates Enabled="TRUE" />
+  <Display Level="Full" AcceptEULA="TRUE" />
+</Configuration>
