@@ -5,6 +5,7 @@ name: Release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:   # or run it by hand on a tag from the Actions tab
 
 permissions:
   contents: write
