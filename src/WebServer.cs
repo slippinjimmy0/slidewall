@@ -136,6 +136,7 @@ public static class WebServer
         {
             var s = store.Snapshot();
             var now = DateTime.UtcNow;
+            int monitorCount = displays.Monitors.Count;
             var monitors = displays.Monitors.Select(m =>
             {
                 s.Assignments.TryGetValue(m.Number, out var deckId);
@@ -145,6 +146,7 @@ public static class WebServer
                 {
                     number = m.Number,
                     name = s.MonitorNames.TryGetValue(m.Number, out var n) ? n : "",
+                    defaultName = DisplayManager.DefaultName(m.Number, monitorCount),
                     width = m.Width,
                     height = m.Height,
                     primary = m.Primary,

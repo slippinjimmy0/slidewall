@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -89,12 +89,21 @@ public sealed class DisplayManager
         var names = _store.Snapshot().MonitorNames;
         foreach (var w in _windows)
         {
-            var label = names.TryGetValue(w.Monitor.Number, out var n) && !string.IsNullOrWhiteSpace(n)
-                ? $"{w.Monitor.Number}\n{n}" : w.Monitor.Number.ToString();
-            w.Identify(label, TimeSpan.FromSeconds(8));
+            var name = names.TryGetValue(w.Monitor.Number, out var n) && !string.IsNullOrWhiteSpace(n)
+                ? n : DefaultName(w.Monitor.Number, _windows.Count);
+            w.Identify($"{w.Monitor.Number}\n{name}", TimeSpan.FromSeconds(8));
         }
         Refresh();
     });
+
+    /// <summary>Plain name for a screen when nobody has renamed it: Left / Middle / Right.</summary>
+    public static string DefaultName(int number, int count) => count switch
+    {
+        1 => "Screen",
+        2 => number == 1 ? "Left screen" : "Right screen",
+        3 => number switch { 1 => "Left screen", 2 => "Middle screen", _ => "Right screen" },
+        _ => $"Screen {number}",
+    };
 
     /// <summary>
     /// What a monitor's window is really drawing right now, as a JPEG (null if that monitor doesn't exist).
@@ -232,7 +241,7 @@ public sealed class DisplayManager
         menu.Items.Add("Pause the displays", null, (_, _) => PauseFromRoom());
         menu.Items.Add("Pause until I resume", null, (_, _) => Pause(null, "tray menu"));
         menu.Items.Add("Resume the displays", null, (_, _) => Resume("tray menu"));
-        menu.Items.Add("Show monitor numbers", null, (_, _) => Identify());
+        menu.Items.Add("Which screen is which?", null, (_, _) => Identify());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Open the control page", null, (_, _) =>
             Process.Start(new ProcessStartInfo($"http://localhost:{_port}/") { UseShellExecute = true }));

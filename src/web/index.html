@@ -63,10 +63,12 @@
   .monitors { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
   .monitors > * { max-width: 480px; } /* keeps a lone monitor's preview from being blown up past its real resolution */
   .mon { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .mon-head { display: flex; align-items: baseline; gap: 8px; }
-  .mon-head b { font-size: 15px; }
-  .mon-head input { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; padding: 2px 6px; border-radius: 6px; color: var(--muted); }
-  .mon-head input:hover, .mon-head input:focus { border-color: var(--line); outline: none; color: var(--text); }
+  .mon-head { display: flex; align-items: center; gap: 8px; }
+  .mon-head input { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; padding: 2px 6px; margin-left: -7px; border-radius: 6px; font-size: 16px; font-weight: 650; }
+  .mon-head input::placeholder { color: var(--text); opacity: 1; }
+  .mon-head input:hover, .mon-head input:focus { border-color: var(--line); outline: none; }
+  .mon-head input:focus::placeholder { color: var(--muted); }
+  .mon-head .num { color: var(--muted); font-size: 12px; }
   .screen { aspect-ratio: 16/9; background: var(--screen); border-radius: 6px; overflow: hidden; position: relative; display: grid; place-items: center; }
   .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   .screen .off { color: #8d96a5; font-size: 13px; }
@@ -103,8 +105,19 @@
   .badge.work { background: var(--accent-soft); color: var(--accent); }
   .badge.error { background: var(--bad-soft); color: var(--bad); }
   .badge.on { background: var(--accent-soft); color: var(--accent); }
+  .badge.muted { background: var(--bg); color: var(--muted); font-weight: 500; }
   .deck .err { color: var(--bad); font-size: 13px; margin-top: 4px; }
-  .deck .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 330px; }
+  .deck .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 16px; align-items: start; }
+  .step { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; }
+  .step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; }
+  .step span { color: var(--muted); }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+
+  .ask-box { max-width: 520px; margin-top: 12vh; }
+  .ask-box p { color: var(--muted); margin: 0 0 16px; }
+  .ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .empty { color: var(--muted); text-align: center; padding: 26px 0 10px; }
 
   details { border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
@@ -119,8 +132,11 @@
   .menu { position: relative; }
   .menu-list { position: absolute; right: 0; top: calc(100% + 6px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; z-index: 10; min-width: 220px; display: none; }
   .menu.open .menu-list { display: block; }
-  .menu-list button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px; border-radius: 7px; cursor: pointer; }
-  .menu-list button:hover { background: var(--accent-soft); }
+  .menu-list button, .menu-list a { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px; border-radius: 7px; cursor: pointer; color: var(--text); text-decoration: none; font-size: 14px; white-space: nowrap; }
+  .menu-list button:hover, .menu-list a:hover { background: var(--accent-soft); }
+  .menu-list .danger { color: var(--bad); }
+  .menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .menu-list .label { color: var(--muted); font-size: 12px; padding: 4px 12px 2px; }
 
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: flex-start; justify-content: center; padding: 30px 16px; z-index: 20; overflow: auto; }
   .modal.open { display: flex; }
@@ -174,9 +190,9 @@
     <span class="pill" id="statusPill"></span>
     <div class="spacer"></div>
     <button class="btn theme-btn" data-theme-toggle type="button"></button>
-    <button class="btn" id="identifyBtn" title="Shows a big number on each screen for a few seconds">Show monitor numbers</button>
+    <button class="btn" id="identifyBtn" title="Shows each screen's name in big letters on the screens for a few seconds">Which screen is which?</button>
     <div class="menu" id="pauseMenu">
-      <button class="btn warn" id="pauseBtn">Pause screens ▾</button>
+      <button class="btn warn" id="pauseBtn" data-menu>Pause screens ▾</button>
       <div class="menu-list">
         <button data-min="30">For 30 minutes</button>
         <button data-min="60">For 1 hour</button>
@@ -196,9 +212,16 @@
   </div>
   <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
 
+  <section class="steps hidden" id="steps">
+    <div class="step"><div class="n">1</div><div><b>Add a PowerPoint</b><br><span>Drag it into the Slideshow library below.</span></div></div>
+    <div class="step"><div class="n">2</div><div><b>Pick a screen</b><br><span>It asks where to show it. Slides are ready in a minute or two.</span></div></div>
+    <div class="step"><div class="n">3</div><div><b>Updating it later?</b><br><span>Drop in the new file. If the name matches, it replaces the old one on the same screens.</span></div></div>
+    <button class="btn small" id="stepsHide">Got it</button>
+  </section>
+
   <section>
     <h2>What's on each screen</h2>
-    <p class="hint">Monitors are numbered left to right. Pick a slideshow for each one, or "Nothing" to leave it off.</p>
+    <p class="hint">Pick a slideshow for each screen. The screens change within a few seconds. Click a screen's name to rename it.</p>
     <div class="monitors" id="monitors"></div>
     <div class="allbar">
       <b>Same on every screen:</b>
@@ -209,7 +232,7 @@
 
   <section>
     <h2>Slideshow library</h2>
-    <p class="hint">Upload PowerPoint files here. To update one (like a new week's calendar), use <b>Upload new version</b> so it stays on the same screens.</p>
+    <p class="hint">Add PowerPoint files here. To update one (like a new week's calendar), just drop in the new file, or use <b>Replace with updated file</b>. It stays on the same screens.</p>
     <div class="drop" id="drop">
       <div class="grow">Drag a PowerPoint file here, or</div>
       <label class="secs">Seconds per slide <input type="number" id="uploadSecs" min="2" max="3600" value="10"></label>
@@ -228,7 +251,9 @@
           <li>At the conference room PC, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, or move the mouse and click <b>Pause the displays</b>. The slideshows get out of the way.</li>
           <li>They come back on their own after <b id="helpMins">2 hours</b>, or sooner by pressing <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> again or using Resume on this page.</li>
           <li>The blue three-screen icon near the clock on that PC also has Pause and Resume.</li>
+          <li>To skip a slide without deleting it, hide it in PowerPoint (right-click the slide, <b>Hide Slide</b>) and replace the file here.</li>
         </ul>
+        <div><button class="btn small" id="stepsShow">Show the 3 steps again</button></div>
       </div>
     </details>
     <details>
@@ -276,6 +301,14 @@
   </div>
 </div>
 
+<div class="modal" id="askModal">
+  <div class="modal-box ask-box">
+    <div class="modal-head"><h3 id="askTitle"></h3></div>
+    <p id="askText"></p>
+    <div class="ask-buttons" id="askButtons"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -309,8 +342,51 @@ function fmtWhen(iso) {
 }
 const fmtDate = iso => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 const prettyMins = m => m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : (m > 60 ? `${Math.floor(m / 60)}½ hours` : `${m} minutes`);
-// Don't redraw a part of the page while someone is typing in it.
-const busy = el => el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName);
+// Don't redraw a part of the page while someone is typing in it or has a menu open in it.
+const busy = el => (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) || !!el.querySelector('.menu.open');
+
+// Screens are called by their name (Left screen, Middle screen…) everywhere on the page.
+const screenName = m => m.name || m.defaultName;
+function screensText(numbers) {
+  if (!numbers.length) return '';
+  if (state.monitors.length > 1 && numbers.length === state.monitors.length) return 'every screen';
+  const names = numbers.map(n => { const m = state.monitors.find(x => x.number === n); return m ? screenName(m) : `screen ${n}`; });
+  return 'the ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0]);
+}
+
+// A small question box with buttons. Resolves with the chosen button's value, or null if closed.
+function ask({ title, text, buttons }) {
+  return new Promise(resolve => {
+    const modal = $('#askModal');
+    $('#askTitle').textContent = title;
+    $('#askText').textContent = text || '';
+    $('#askText').classList.toggle('hidden', !text);
+    const box = $('#askButtons');
+    box.innerHTML = '';
+    const done = v => { modal.classList.remove('open'); document.removeEventListener('keydown', onKey); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') done(null); };
+    for (const b of buttons) {
+      const el = document.createElement('button');
+      el.className = 'btn' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      el.addEventListener('click', () => done(b.value));
+      box.appendChild(el);
+    }
+    modal.onclick = e => { if (e.target === modal) done(null); };
+    document.addEventListener('keydown', onKey);
+    modal.classList.add('open');
+    box.querySelector('.primary')?.focus();
+  });
+}
+
+// Every "▾" menu on the page: click to open, click anywhere else to close.
+document.addEventListener('click', e => {
+  const trigger = e.target.closest('[data-menu]');
+  const menu = trigger ? trigger.parentElement : null;
+  const wasOpen = menu?.classList.contains('open');
+  document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
+  if (menu && !wasOpen) menu.classList.add('open');
+});
 
 // ---------- light / dark toggle ----------
 function paintThemeButtons() {
@@ -359,9 +435,18 @@ $('#loginForm').addEventListener('submit', async e => {
     showApp();
   } catch (err) { $('#loginMsg').textContent = err.message; }
 });
+function showSteps(show) {
+  $('#steps').classList.toggle('hidden', !show);
+  try { localStorage.setItem('slidewall-steps-hidden', show ? '' : '1'); } catch {}
+}
+$('#stepsHide').addEventListener('click', () => showSteps(false));
+$('#stepsShow').addEventListener('click', () => { showSteps(true); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
 function showApp() {
   $('#loginView').classList.add('hidden');
   $('#appView').classList.remove('hidden');
+  let stepsHidden = false; try { stepsHidden = !!localStorage.getItem('slidewall-steps-hidden'); } catch {}
+  $('#steps').classList.toggle('hidden', stepsHidden);
   refresh();
   clearInterval(pollTimer);
   pollTimer = setInterval(refresh, 3000);
@@ -414,12 +499,12 @@ function render() {
       else screen = `<img src="${m.thumb}" alt="">` +
         (s.paused ? `<div class="over">Paused</div>` : `<span class="tag">Slide ${m.slide} of ${m.slideCount}</span>`);
       return `<div class="mon">
-        <div class="mon-head"><b>Monitor ${m.number}</b>
-          <input value="${esc(m.name)}" placeholder="Add a name…" data-mon-name="${m.number}" maxlength="40"></div>
+        <div class="mon-head">
+          <input value="${esc(m.name)}" placeholder="${esc(m.defaultName)}" title="Click to rename this screen" data-mon-name="${m.number}" maxlength="40">
+          <span class="num" title="The number shown on the screen by 'Which screen is which?'">#${m.number}</span></div>
         <div class="screen ${s.paused && deck ? 'dim' : ''}">${screen}</div>
         <select data-mon="${m.number}">${deckOptions(m.deckId, 'Nothing (screen off)')}</select>
-        <div class="mon-foot">${m.width}×${m.height}${m.primary ? ' · main display' : ''}${deck ? ` · ${deck.seconds}s per slide` : ''}
-          · <a href="/api/monitors/${m.number}/capture" target="_blank" title="See exactly what this screen is showing right now" style="color:inherit">Live check</a></div>
+        <div class="mon-foot">${deck ? `${deck.seconds} seconds per slide · ` : ''}<a href="/api/monitors/${m.number}/capture" target="_blank" title="See exactly what this screen is showing right now" style="color:inherit">See what's on it right now</a></div>
       </div>`;
     }).join('') : '<div class="empty">No monitors detected on the display PC.</div>';
   }
@@ -438,7 +523,16 @@ function render() {
       const status = d.status === 'ready' ? '' :
         d.status === 'error' ? `<span class="badge error">Couldn't convert</span>` :
         `<span class="badge work">${d.status === 'queued' ? 'Waiting to convert…' : 'Converting…'}</span>`;
-      const on = d.showingOn.length ? `<span class="badge on">On monitor${d.showingOn.length > 1 ? 's' : ''} ${d.showingOn.join(', ')}</span>` : '';
+      const onText = screensText(d.showingOn);
+      const on = d.showingOn.length ? `<span class="badge on">On ${esc(onText.replace(/^the /, ''))}</span>`
+        : d.version > 0 ? `<span class="badge muted">Not on a screen</span>` : '';
+      const showMenu = d.version > 0 ? `<div class="menu">
+          <button class="btn small primary" data-menu>Show on… ▾</button>
+          <div class="menu-list">
+            ${s.monitors.map(m => `<button data-show="${d.id}" data-screen="${m.number}">${d.showingOn.includes(m.number) ? '✓ ' : ''}${esc(screenName(m))}</button>`).join('')}
+            ${s.monitors.length > 1 ? `<button data-show-all="${d.id}">Every screen</button>` : ''}
+            ${d.showingOn.length ? `<hr><button data-show-off="${d.id}">Take it off the screens</button>` : ''}
+          </div></div>` : '';
       return `<div class="deck">
         <div class="thumb" data-preview="${d.id}" title="See all slides">${d.thumb ? `<img src="${d.thumb}" alt="">` : `<span>${d.status === 'error' ? 'No preview' : 'Converting…'}</span>`}</div>
         <div>
@@ -452,11 +546,16 @@ function render() {
           ${d.status === 'error' && d.error ? `<div class="err">${esc(d.error)}</div>` : ''}
         </div>
         <div class="actions">
-          ${d.version > 0 ? `<button class="btn small" data-all="${d.id}">Show on all screens</button>` : ''}
-          <button class="btn small" data-replace="${d.id}">Upload new version</button>
           ${d.status === 'error' ? `<button class="btn small" data-retry="${d.id}">Try again</button>` : ''}
-          <a class="btn small" href="/api/decks/${d.id}/download" style="text-decoration:none">Download</a>
-          <button class="btn small danger" data-delete="${d.id}">Delete</button>
+          ${showMenu}
+          <button class="btn small" data-replace="${d.id}" title="Upload an updated PowerPoint for this slideshow. It stays on the same screens.">Replace with updated file</button>
+          <div class="menu">
+            <button class="btn small" data-menu title="More options">⋯</button>
+            <div class="menu-list">
+              <a href="/api/decks/${d.id}/download">Download the PowerPoint</a>
+              <button class="danger" data-delete="${d.id}">Delete…</button>
+            </div>
+          </div>
         </div>
       </div>`;
     }).join('') : '<div class="empty">No slideshows yet. Upload a PowerPoint to get started.</div>';
@@ -489,13 +588,11 @@ async function setAll(deckId) {
   } catch (err) { toast(err.message); }
 }
 $('#identifyBtn').addEventListener('click', async () => {
-  try { await api('POST', '/api/identify'); toast('Look at the screens: each one shows its number for a few seconds.'); }
+  try { await api('POST', '/api/identify'); toast('Look at the screens: each one shows its name for a few seconds.'); }
   catch (err) { toast(err.message); }
 });
 
 // ---------- pause ----------
-$('#pauseBtn').addEventListener('click', e => { e.stopPropagation(); $('#pauseMenu').classList.toggle('open'); });
-document.addEventListener('click', () => $('#pauseMenu').classList.remove('open'));
 $('#pauseMenu .menu-list').addEventListener('click', async e => {
   const b = e.target.closest('button[data-min]'); if (!b) return;
   let minutes = b.dataset.min;
@@ -514,45 +611,112 @@ for (const id of ['#resumeBtn', '#resumeBtn2'])
 // ---------- upload ----------
 const fileInput = $('#fileInput');
 $('#chooseBtn').addEventListener('click', () => { replaceTarget = null; fileInput.click(); });
-fileInput.addEventListener('change', () => { if (fileInput.files[0]) upload(fileInput.files[0], replaceTarget); fileInput.value = ''; });
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0], target = replaceTarget;
+  fileInput.value = ''; replaceTarget = null;
+  if (!f) return;
+  if (target) upload(f, target); else addFile(f);
+});
 const drop = $('#drop');
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) upload(f, null); });
+drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) addFile(f); });
 
-function upload(file, deckId) {
-  const fd = new FormData();
-  fd.append('file', file);
-  if (!deckId) fd.append('seconds', $('#uploadSecs').value);
-  const bar = $('#progress'), fill = bar.firstElementChild;
-  bar.style.display = 'block'; fill.style.width = '0';
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', deckId ? `/api/decks/${deckId}/file` : '/api/decks');
-  xhr.upload.onprogress = e => { if (e.lengthComputable) fill.style.width = (100 * e.loaded / e.total) + '%'; };
-  xhr.onload = () => {
-    bar.style.display = 'none';
-    if (xhr.status === 401) return showLogin();
-    let data = {}; try { data = JSON.parse(xhr.responseText); } catch {}
-    if (xhr.status >= 300) return toast(data.error || 'Upload failed.');
-    toast(deckId ? 'New version uploaded. It will switch over once it\'s converted.' : 'Uploaded. Converting the slides; this takes a minute or two.');
+// "Weekly Schedule 12-14 FINAL.pptx" and "Weekly Schedule 12-07.pptx" both become "weekly schedule".
+const looseName = s => String(s || '').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '')
+  .replace(/[^a-z]+/g, ' ').replace(/\b(final|copy|new|updated?|rev|revised|version|draft|v)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+// A new file from the drop box or "Choose file": replace a matching slideshow, or add it and ask where it goes.
+async function addFile(file) {
+  const key = looseName(file.name);
+  const match = key.length >= 3 && state.decks.find(d => looseName(d.fileName) === key || looseName(d.name) === key);
+  if (match) {
+    const where = match.showingOn.length ? ` It stays on ${screensText(match.showingOn)}.` : '';
+    const choice = await ask({
+      title: `Replace "${match.name}"?`,
+      text: `This looks like an updated version of "${match.name}". The new slides take its place.${where}`,
+      buttons: [
+        { label: `Replace "${match.name}"`, value: 'replace', primary: true },
+        { label: 'Add it as a separate slideshow', value: 'new' },
+        { label: 'Cancel', value: null },
+      ],
+    });
+    if (choice === 'replace') return upload(file, match.id);
+    if (choice !== 'new') return;
+  }
+  const data = await upload(file, null);
+  if (!data?.id || !state.monitors.length) return;
+  const name = file.name.replace(/\.[^.]+$/, '');
+  const choice = await ask({
+    title: `Where should "${name}" show?`,
+    text: 'The slides are being prepared now. That takes a minute or two, then they appear on the screen you pick. You can change this any time.',
+    buttons: [
+      ...state.monitors.map(m => ({ label: screenName(m), value: m.number, primary: state.monitors.length === 1 })),
+      ...(state.monitors.length > 1 ? [{ label: 'Every screen', value: 'all' }] : []),
+      { label: 'Not yet', value: null },
+    ],
+  });
+  try {
+    if (choice === 'all') { await api('PUT', '/api/monitors', { deckId: data.id }); toast('It will show on every screen once it\'s ready.'); }
+    else if (choice != null) {
+      await api('PUT', `/api/monitors/${choice}`, { deckId: data.id });
+      toast(`It will show on the ${screenName(state.monitors.find(m => m.number === choice))} once it's ready.`);
+    }
     refresh();
-  };
-  xhr.onerror = () => { bar.style.display = 'none'; toast('Upload failed. Is the display PC on?'); };
-  xhr.send(fd);
+  } catch (err) { toast(err.message); }
+}
+
+// Sends the file. Resolves with the server's answer, or null if it failed.
+function upload(file, deckId) {
+  return new Promise(resolve => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (!deckId) fd.append('seconds', $('#uploadSecs').value);
+    const bar = $('#progress'), fill = bar.firstElementChild;
+    bar.style.display = 'block'; fill.style.width = '0';
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', deckId ? `/api/decks/${deckId}/file` : '/api/decks');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) fill.style.width = (100 * e.loaded / e.total) + '%'; };
+    xhr.onload = () => {
+      bar.style.display = 'none';
+      if (xhr.status === 401) { showLogin(); return resolve(null); }
+      let data = {}; try { data = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 300) { toast(data.error || 'Upload failed.'); return resolve(null); }
+      toast(deckId ? 'Got it. The screens switch to the new version once it\'s ready (a minute or two).' : 'Uploaded. Preparing the slides; this takes a minute or two.');
+      refresh();
+      resolve(data);
+    };
+    xhr.onerror = () => { bar.style.display = 'none'; toast('Upload failed. Is the display PC on?'); resolve(null); };
+    xhr.send(fd);
+  });
 }
 
 // ---------- library actions ----------
 $('#decks').addEventListener('click', async e => {
-  const t = e.target.closest('button,[data-preview]'); if (!t) return;
+  const t = e.target.closest('button,[data-preview]'); if (!t || 'menu' in t.dataset) return;
   const d = id => state.decks.find(x => x.id === id);
   try {
-    if (t.dataset.all) await setAll(t.dataset.all);
+    if (t.dataset.show) {
+      const m = state.monitors.find(x => x.number === Number(t.dataset.screen));
+      await api('PUT', `/api/monitors/${m.number}`, { deckId: t.dataset.show });
+      toast(`Now showing on the ${screenName(m)}`); refresh();
+    }
+    else if (t.dataset.showAll) await setAll(t.dataset.showAll);
+    else if (t.dataset.showOff) {
+      for (const n of d(t.dataset.showOff).showingOn) await api('PUT', `/api/monitors/${n}`, { deckId: null });
+      toast('Taken off the screens. It stays in the library.'); refresh();
+    }
     else if (t.dataset.replace) { replaceTarget = t.dataset.replace; fileInput.click(); }
     else if (t.dataset.retry) { await api('POST', `/api/decks/${t.dataset.retry}/convert`); toast('Trying again…'); refresh(); }
     else if (t.dataset.delete) {
       const deck = d(t.dataset.delete);
-      const where = deck.showingOn.length ? ` It's showing on monitor ${deck.showingOn.join(', ')}, which will go blank.` : '';
-      if (!confirm(`Delete "${deck.name}"?${where}`)) return;
+      const where = deck.showingOn.length ? ` It's showing on ${screensText(deck.showingOn)}, which will go blank.` : '';
+      const ok = await ask({
+        title: `Delete "${deck.name}"?`,
+        text: `This removes it from the library for good.${where} Your original PowerPoint file isn't affected.`,
+        buttons: [{ label: 'Delete it', value: true }, { label: 'Keep it', value: false, primary: true }],
+      });
+      if (!ok) return;
       await api('DELETE', `/api/decks/${deck.id}`); toast('Deleted'); refresh();
     }
     else if (t.dataset.preview) openPreview(d(t.dataset.preview));
