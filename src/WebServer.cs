@@ -22,6 +22,10 @@ public static class WebServer
     const long MaxUpload = 1_000_000_000;
     static readonly string[] AllowedExtensions = { ".pptx", ".ppt", ".pptm", ".ppsx", ".pps", ".ppsm", ".potx" };
     static readonly DateTime StartedUtc = DateTime.UtcNow;
+    const int MaxWrongPasswords = 10;
+    static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(5);
+    static readonly object LoginGate = new();
+    static readonly Dictionary<string, (int Count, DateTime LockedUntilUtc)> WrongPasswords = new();
 
     public static void Start(Store store, DisplayManager displays, Converter converter, Updater updater, int port, Action restart)
     {
@@ -41,6 +45,7 @@ public static class WebServer
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new LogBridge());
         builder.WebHost.ConfigureKestrel(k =>
         {
             k.ListenAnyIP(port);
@@ -58,6 +63,7 @@ public static class WebServer
         app.Use(async (ctx, next) =>
         {
             var path = ctx.Request.Path.Value ?? "";
+            // /health is open so monitoring tools can check it without a password; it shows nothing private.
             if (path.StartsWith("/api/") && !path.StartsWith("/api/auth/")
                 && !store.CheckAuthCookie(ctx.Request.Cookies[CookieName]))
             {
@@ -97,11 +103,37 @@ public static class WebServer
         app.MapPost("/api/auth/login", async (HttpContext ctx) =>
         {
             var body = await ReadJson(ctx);
+            string ip = ClientIp(ctx);
+            lock (LoginGate)
+            {
+                if (WrongPasswords.TryGetValue(ip, out var w) && w.LockedUntilUtc > DateTime.UtcNow)
+                {
+                    int mins = (int)Math.Ceiling((w.LockedUntilUtc - DateTime.UtcNow).TotalMinutes);
+                    return Error($"Too many wrong passwords. Try again in {mins} minute{(mins == 1 ? "" : "s")}.", 429);
+                }
+            }
             if (!store.CheckPassword(Str(body, "password")))
             {
+                int count;
+                bool locked = false;
+                lock (LoginGate)
+                {
+                    WrongPasswords.TryGetValue(ip, out var w);
+                    count = w.Count + 1;
+                    if (count >= MaxWrongPasswords) { locked = true; WrongPasswords[ip] = (0, DateTime.UtcNow + LockoutTime); }
+                    else WrongPasswords[ip] = (count, default);
+                }
                 await Task.Delay(800);
+                if (locked)
+                {
+                    Log.Error($"Sign-in locked for {LockoutTime.TotalMinutes:0} minutes after {MaxWrongPasswords} wrong passwords from {ip}");
+                    return Error($"Too many wrong passwords. Try again in {LockoutTime.TotalMinutes:0} minutes.", 429);
+                }
+                Log.Info($"Wrong password from {ip} ({count} in a row)");
                 return Error("That password isn't right.", 401);
             }
+            lock (LoginGate) WrongPasswords.Remove(ip);
+            Log.Info($"Signed in from {ip}");
             SignIn(ctx, store);
             return Results.Ok(new { ok = true });
         });
@@ -168,6 +200,7 @@ public static class WebServer
                 updateChecking = updater.Busy,
                 lastUpdateCheck = s.LastUpdateCheckUtc,
                 lastUpdateResult = s.LastUpdateResult,
+                previousVersion = updater.PreviousVersionText,
                 startedAt = StartedUtc,
                 healthy = DateTime.UtcNow - displays.LastHeartbeatUtc < TimeSpan.FromSeconds(15),
                 monitors,
@@ -190,6 +223,34 @@ public static class WebServer
         });
 
         app.MapGet("/api/log", () => Log.Recent().Reverse().Take(150));
+
+        app.MapGet("/api/log/download", () =>
+            Results.File(Log.ZipAll(), "application/zip", $"SlideWall logs {Environment.MachineName} {DateTime.Now:yyyy-MM-dd HHmm}.zip"));
+
+        // For monitoring tools: 200 when the screens are running, 503 when the screen code has stopped responding.
+        app.MapGet("/health", () =>
+        {
+            var s = store.Snapshot();
+            var now = DateTime.UtcNow;
+            bool screensOk = now - displays.LastHeartbeatUtc < TimeSpan.FromSeconds(30);
+            var body = new
+            {
+                status = screensOk ? "ok" : "screens not responding",
+                version = Updater.CurrentText,
+                computer = Environment.MachineName,
+                runningSince = StartedUtc.ToLocalTime(),
+                paused = s.IsPaused(now),
+                monitors = displays.Monitors.Count,
+                screensShowingSlides = displays.Monitors.Count(m => s.Assignments.TryGetValue(m.Number, out var d) && d != null),
+                slideshows = s.Decks.Count,
+                slideshowsWithErrors = s.Decks.Count(d => d.Status == "error"),
+                converting = converter.CurrentDeckId != null,
+                lastError = Log.LastError,
+                lastErrorAt = Log.LastErrorLocal,
+                lastUpdateResult = s.LastUpdateResult,
+            };
+            return Results.Json(body, statusCode: screensOk ? 200 : 503);
+        });
 
         // ---------- decks ----------
 
@@ -387,6 +448,12 @@ public static class WebServer
             return Results.Ok(new { message = await updater.CheckAndInstallAsync("control page") });
         });
 
+        app.MapPost("/api/update/rollback", async () =>
+        {
+            Log.Info("Going back to the previous version, requested from the control page");
+            return Results.Ok(new { message = await updater.RollBackAsync() });
+        });
+
         app.MapPost("/api/restart", () =>
         {
             Log.Info("Restart requested from the control page");
@@ -406,6 +473,13 @@ public static class WebServer
             Expires = DateTimeOffset.UtcNow.AddDays(90),
             IsEssential = true,
         });
+
+    static string ClientIp(HttpContext ctx)
+    {
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (ip == null) return "unknown";
+        return (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
+    }
 
     static IResult CachedFile(string path, string type) =>
         Results.File(path, type, lastModified: File.GetLastWriteTimeUtc(path));

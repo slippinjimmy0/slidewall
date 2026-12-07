@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -104,6 +104,8 @@ public sealed class Updater
         string versionText = tag.TrimStart('v', 'V');
         if (!Version.TryParse(versionText, out var latest)) return $"Couldn't read the latest release number ('{tag}').";
         if (Normalize(latest) <= Normalize(Current)) return $"Up to date (version {CurrentText}).";
+        if (Version.TryParse(_store.Snapshot().SkipVersion, out var skip) && Normalize(latest) <= Normalize(skip))
+            return $"Staying on version {CurrentText}: version {versionText} was undone on this PC. The next newer version will install as usual.";
 
         string assetName = $"SlideWall-app-{versionText}.zip";
         var asset = root.GetProperty("assets").EnumerateArray()
@@ -145,7 +147,7 @@ public sealed class Updater
         for (int i = 0; i < 90 && _converter.CurrentDeckId != null; i++) await Task.Delay(TimeSpan.FromSeconds(10));
 
         string installDir = AppContext.BaseDirectory;
-        string currentExe = Environment.ProcessPath ?? Path.Combine(installDir, ExeName);
+        string currentExe = CurrentExe;
         string previous = currentExe + ".previous";
         string staged = currentExe + ".new";
 
@@ -167,6 +169,60 @@ public sealed class Updater
         _store.Update(s => { s.LastUpdateCheckUtc = DateTime.UtcNow; s.LastUpdateResult = $"Updated to version {versionText}."; });
         _ = Task.Delay(1500).ContinueWith(_ => _restart());
         return msg;
+    }
+
+    string CurrentExe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, ExeName);
+
+    /// <summary>The version kept from before the last update, if any.</summary>
+    public string? PreviousVersionText
+    {
+        get
+        {
+            try
+            {
+                string prev = CurrentExe + ".previous";
+                if (!File.Exists(prev)) return null;
+                var info = FileVersionInfo.GetVersionInfo(prev);
+                return Version.TryParse(info.FileVersion, out var v) ? Normalize(v).ToString(3) : null;
+            }
+            catch { return null; }
+        }
+    }
+
+    /// <summary>Puts the previous version back and restarts. The undone version won't be reinstalled automatically.</summary>
+    public async Task<string> RollBackAsync()
+    {
+        if (!await _gate.WaitAsync(0)) return "An update is running right now. Try again in a few minutes.";
+        try
+        {
+            string? prevText = PreviousVersionText;
+            if (prevText == null) return "There's no earlier version on this PC to go back to.";
+            for (int i = 0; i < 90 && _converter.CurrentDeckId != null; i++) await Task.Delay(TimeSpan.FromSeconds(10));
+
+            string current = CurrentExe, previous = current + ".previous", swap = current + ".swap";
+            if (File.Exists(swap)) File.Delete(swap);
+            File.Move(current, swap);       // allowed while running
+            try { File.Move(previous, current); }
+            catch { File.Move(swap, current); throw; }   // never leave the folder without a SlideWall.exe
+            File.Move(swap, previous);      // keep the undone version, so this can be undone too
+
+            string msg = $"Went back from version {CurrentText} to {prevText}. Restarting.";
+            Log.Info(msg);
+            _store.Update(s =>
+            {
+                s.SkipVersion = CurrentText;
+                s.LastUpdateResult = $"Went back to version {prevText}. Version {CurrentText} won't be reinstalled; the next newer version will.";
+                s.LastUpdateCheckUtc = DateTime.UtcNow;
+            });
+            _ = Task.Delay(1500).ContinueWith(_ => _restart());
+            return msg;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Going back to the previous version failed", ex);
+            return "Couldn't go back: " + ex.Message;
+        }
+        finally { _gate.Release(); }
     }
 
     /// <summary>Called with --self-test: proves the program loads on this PC without touching anything.</summary>

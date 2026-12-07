@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -46,6 +46,8 @@ public sealed class AppState
     public bool AutoUpdate { get; set; } = true;
     public DateTime? LastUpdateCheckUtc { get; set; }
     public string? LastUpdateResult { get; set; }
+    /// <summary>Set after "go back to the last version": don't reinstall this version (or older) automatically.</summary>
+    public string? SkipVersion { get; set; }
 
     public bool IsPaused(DateTime utcNow) => Paused && (ResumeAtUtc == null || utcNow < ResumeAtUtc);
 }

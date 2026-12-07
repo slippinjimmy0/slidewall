@@ -280,6 +280,7 @@
             <input type="checkbox" id="autoUpdate" style="width:auto"> Install updates automatically overnight (around 3 AM)
           </label>
           <button class="btn" id="updateBtn">Check for updates now</button>
+          <button class="btn hidden" id="rollbackBtn"></button>
         </div>
         <div class="row">
           <button class="btn" id="restartBtn">Restart the display program</button>
@@ -289,7 +290,10 @@
     </details>
     <details id="logDetails">
       <summary>Activity log</summary>
-      <div class="body"><div class="log" id="log">Loading…</div></div>
+      <div class="body">
+        <div class="row"><a class="btn small" href="/api/log/download">Download all logs (last 14 days)</a></div>
+        <div class="log" id="log">Loading…</div>
+      </div>
     </details>
   </section>
 </div>
@@ -487,6 +491,8 @@ function render() {
   if (!busy($('#autoUpdate').parentElement)) $('#autoUpdate').checked = s.autoUpdate;
   $('#updResult').textContent = s.updateChecking ? 'Checking for updates…'
     : s.lastUpdateCheck ? `${s.lastUpdateResult || ''} (checked ${fmtWhen(s.lastUpdateCheck)})` : '';
+  $('#rollbackBtn').classList.toggle('hidden', !s.previousVersion);
+  if (s.previousVersion) $('#rollbackBtn').textContent = `Go back to version ${s.previousVersion}`;
 
   // Monitors
   const mons = $('#monitors');
@@ -766,6 +772,19 @@ $('#updateBtn').addEventListener('click', async e => {
   try { const r = await api('POST', '/api/update/check'); toast(r.message); refresh(); }
   catch (err) { toast(err.message); }
   finally { btn.disabled = false; btn.textContent = 'Check for updates now'; }
+});
+$('#rollbackBtn').addEventListener('click', async e => {
+  const v = state.previousVersion;
+  const choice = await ask({
+    title: `Go back to version ${v}?`,
+    text: `Use this if something stopped working after the last update. The screens go blank for a few seconds while it restarts. Version ${state.version} won't be installed again; the next newer version will.`,
+    buttons: [{ label: `Go back to ${v}`, value: true, primary: true }, { label: 'Cancel', value: null }],
+  });
+  if (!choice) return;
+  const btn = e.currentTarget; btn.disabled = true;
+  try { const r = await api('POST', '/api/update/rollback'); toast(r.message); }
+  catch (err) { toast(err.message); }
+  finally { btn.disabled = false; }
 });
 $('#restartBtn').addEventListener('click', async () => {
   if (!confirm('Restart the display program? The screens go blank for a few seconds.')) return;

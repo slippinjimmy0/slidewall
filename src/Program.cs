@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace SlideWall;
@@ -32,6 +33,8 @@ public static class Program
         Log.Init(Path.Combine(dataDir, "logs"));
         Log.Info($"SlideWall {Updater.CurrentText} starting (data: {dataDir}, port: {port})");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Fatal error", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Background task error", e.Exception); e.SetObserved(); };
+        CrashCheck.Start(dataDir);
 
         var store = Store.Load(dataDir);
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
@@ -39,6 +42,11 @@ public static class Program
         {
             Log.Error("Unexpected error (recovered)", e.Exception);
             e.Handled = true;
+        };
+        app.SessionEnding += (_, e) =>
+        {
+            Log.Info($"Windows is {(e.ReasonSessionEnding == System.Windows.ReasonSessionEnding.Shutdown ? "shutting down or restarting" : "signing out")}");
+            CrashCheck.MarkCleanExit();
         };
 
         var displays = new DisplayManager(store, testMode, port);
@@ -91,6 +99,7 @@ public static class Program
             Process.Start(psi);
         }
         catch (Exception ex) { Log.Error("Could not start a new copy; the scheduled task will start one", ex); }
+        CrashCheck.MarkCleanExit();
         Process.GetCurrentProcess().Kill();
     }
 

@@ -26,6 +26,13 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
 
 Pauses, assignments and slides are saved to disk, so a restart picks up where it left off, including staying paused.
 
+## When something goes wrong
+
+- **Activity log** on the control page shows recent events, including from before the last restart. **Download all logs** gives a zip of the last 14 days.
+- **Crashes are recorded.** If SlideWall stopped without shutting down properly (a crash, power loss, someone ending it), the next start logs that, along with whatever Windows recorded at the time: the crash details from the Application log, or the reason the PC restarted from the System log.
+- **Sign-in attempts** are logged with the computer's IP address. Ten wrong passwords in a row from one computer locks sign-in from it for 5 minutes.
+- **Health check for monitoring tools:** `http://<pc>:<port>/health` needs no password and returns 200 with a short JSON status while the screens are running, or 503 if the screen code has stopped responding. It includes the version, monitor count, slideshows with errors and the last error.
+
 ## Setting up the conference room PC
 
 1. **Windows account.** Use a local account that signs in automatically. Set up auto sign-in with [Sysinternals Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon), which stores the password encrypted.
@@ -55,6 +62,8 @@ C:\SlideWall\SlideWall.exe      the program (self-contained, no .NET install nee
 C:\SlideWall\data\state.json    settings, assignments, password hash
 C:\SlideWall\data\decks\<id>\   uploaded file + converted slide images
 C:\SlideWall\data\logs\         daily logs, kept 14 days (also under "Activity log" on the web page)
+C:\SlideWall\data\running.txt    present while SlideWall runs; left behind means the last run didn't end cleanly
+C:\SlideWall\SlideWall.exe.previous  the version from before the last update (for "Go back")
 ```
 
 ## For developers
@@ -69,5 +78,7 @@ C:\SlideWall\data\logs\         daily logs, kept 14 days (also under "Activity l
 ## Updates
 
 SlideWall updates itself from this repository's GitHub releases. Every night around 3 AM it checks for a newer release, downloads it, test-starts it, swaps it in and restarts (a few seconds of blank screens). Slideshows and settings are kept. The control page's Settings section shows the version, has a **Check for updates now** button, and can turn automatic updates off.
+
+If an update causes trouble, **Go back to version X** in Settings swaps the previous version back in and restarts. The version that was undone isn't reinstalled automatically; the next newer release is.
 
 To publish a new version: push a tag such as `v1.2.0`. The release workflow builds `SlideWall-<version>.zip` (full install package) and `SlideWall-app-<version>.zip` (what the updater downloads) and attaches them to a GitHub release.
