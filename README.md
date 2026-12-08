@@ -2,15 +2,21 @@
 
 Plays PowerPoint slideshows full-screen on the conference room monitors (a different one on each screen, or the same one on all), managed from a web page on any computer in the office.
 
+![The control page: what's on each screen, and the slideshow library](docs/screenshots/control-page.png)
+
 - **Upload** a PowerPoint from the web page. SlideWall uses PowerPoint on the display PC to turn each slide into an image (hidden slides are skipped). This takes a few seconds per deck.
-- **Pick** what plays on each monitor, or put one deck on every screen. Monitors are numbered left to right; **Show monitor numbers** flashes the number on each screen.
+- **Pick** what plays on each monitor, or put one deck on every screen. Screens get plain names (Left, Middle, Right) that you can rename; **Which screen is which?** flashes the name on each screen.
 - **Seconds per slide** is set per deck and takes effect right away. Screens showing the same deck change slides at the same moment.
-- **Upload new version** replaces a deck (like this week's calendar) and keeps it on the same screens. The old slides keep playing until the new ones are ready.
+- **Replace with updated file** (or just dropping in a file with a matching name) replaces a deck (like this week's calendar) and keeps it on the same screens. The old slides keep playing until the new ones are ready.
 - **Pause** gets the slideshows out of the way for a meeting:
   - in the room: **Ctrl+Alt+P** (press again to resume), or move the mouse and click **Pause the displays**, or use the tray icon
   - on the web page: pause for 30 min to 4 hours, until 7 AM tomorrow, or until resumed
   - a pause started in the room ends on its own after 2 hours (changeable under Settings), so nobody has to remember to turn the screens back on
-- **Live check** on each monitor card shows exactly what that screen is drawing right now.
+- **See what's on it right now** on each screen card shows exactly what that screen is drawing right now.
+
+| After an upload, it asks where to show it | Each slideshow has a **Show on…** menu |
+|---|---|
+| ![Asking where a new slideshow should show](docs/screenshots/upload-ask.png) | ![The Show on menu in the slideshow library](docs/screenshots/library.png) |
 
 ## How it stays running
 
