@@ -1103,6 +1103,7 @@ function renderLive() {
           <div class="row">${pickList('liveTrafStyle', [['tomtom','TomTom street map'],['simple','Simple map (like the Radar)']], L.trafficMapStyle || 'tomtom')}</div>
           <div class="fl">Colors</div>
           <div class="row">${pickList('liveTrafRoads', [['all','Every main road by speed'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}
+            ${pickList('liveTrafWidth', [['10','Normal lines'],['14','Thick lines'],['20','Extra thick lines']], String(L.trafficLineWidth || 10))}
             ${L.trafficMapStyle === 'simple' ? '' : pickList('liveTrafTone', [['theme','Map matches the theme'],['light','Light map'],['dark','Dark map']], L.trafficMapTone || 'theme')}</div>
           <div class="fl">List box</div>
           <div class="row">${pickList('liveTrafList', [['right','On the right'],['left','On the left'],['none','No list (map only)']], L.trafficList || 'right')}
@@ -1384,7 +1385,7 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveTrafLegend') { L.trafficLegend = t.checked; return saveLive(t.checked ? 'Color key shown' : 'Color key hidden'); }
   if (t.id === 'liveTrafDot') { L.trafficHomeDot = t.checked; return saveLive(t.checked ? 'Location dot shown' : 'Location dot hidden'); }
   if (t.id === 'liveTrafCount') { L.trafficListCount = Number(t.value); return saveLive('Traffic list changed'); }
-  const simple = { liveTrafStyle: ['trafficMapStyle', v => v, 'Traffic map style changed'], livePlMarker: ['placeMarker', v => v, 'Location markers changed'], liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
+  const simple = { liveTrafStyle: ['trafficMapStyle', v => v, 'Traffic map style changed'], livePlMarker: ['placeMarker', v => v, 'Location markers changed'], liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveTrafWidth: ['trafficLineWidth', v => Number(v), 'Traffic line width changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
     liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
     liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };
   if (simple[t.id]) { const [k, conv, msg] = simple[t.id]; L[k] = conv(t.value); return saveLive(msg); }

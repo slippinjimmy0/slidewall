@@ -1014,7 +1014,7 @@ public sealed class LiveData
                 // How the Traffic card looks (also used by the example before a key is added).
                 places = live.Places.Count == 0 ? null : new { radar = live.PlacesOnRadar, traffic = live.PlacesOnTraffic, marker = live.PlaceMarker, names = live.PlaceNames,
                     list = live.Places.Select(p => new { name = p.Name, lat = p.Lat, lon = p.Lon }) },
-                trafficLook = new { style = live.TrafficMapStyle, shade = live.TrafficShade, signs = live.TrafficSigns, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
+                trafficLook = new { width = live.TrafficLineWidth, style = live.TrafficMapStyle, shade = live.TrafficShade, signs = live.TrafficSigns, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
                     listSize = live.TrafficListSize, count = live.TrafficListCount, tone = live.TrafficMapTone, legend = live.TrafficLegend, homeDot = live.TrafficHomeDot,
                     x0 = live.TrafficVisible.X0, x1 = live.TrafficVisible.X1 },
                 gameOn = _games.Any(g => g.State == "in"),

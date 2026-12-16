@@ -127,6 +127,8 @@ public sealed class LiveSettings
     public string TrafficArea { get; set; } = "metro";
     /// <summary>"all" colors every main road by speed; "slow" colors only the roads slower than normal.</summary>
     public string TrafficRoads { get; set; } = "all";
+    /// <summary>Width of TomTom's traffic color lines: 10 is TomTom's normal, up to 20.</summary>
+    public int TrafficLineWidth { get; set; } = 10;
     /// <summary>Map zoom from the control page's −/+ buttons, in quarter steps (0 = not set: from TrafficArea).
     /// 10 shows a whole metro area, 11 half as far each way. In-between steps scale TomTom's tiles a little.</summary>
     public double TrafficZoomLevel { get; set; }

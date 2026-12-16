@@ -778,6 +778,7 @@ public static class WebServer
                 l.PlaceNames = incoming.PlaceNames;
                 l.TrafficHomeDot = incoming.TrafficHomeDot;
                 l.TrafficRoads = incoming.TrafficRoads == "slow" ? "slow" : "all";
+                l.TrafficLineWidth = incoming.TrafficLineWidth is 10 or 14 or 20 ? incoming.TrafficLineWidth : 10;
                 l.TrafficClosures = incoming.TrafficClosures;
                 l.TrafficMoveX = Math.Clamp(incoming.TrafficMoveX, -8, 8);
                 l.TrafficMoveY = Math.Clamp(incoming.TrafficMoveY, -8, 8);

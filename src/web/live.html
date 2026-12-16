@@ -765,13 +765,15 @@ const cards = {
     };
     if (T.key) {
       const dark = tone === 'dark', k = encodeURIComponent(T.key), n = 2 ** tz, size = `width:${pct(512 * sc, W)};height:${pct(512 * sc, H)}`;
+      // Thicker color lines (TomTom's normal is 10); if TomTom won't draw that style thicker, the normal tile is used.
+      const wide = T.width && T.width !== 10 ? '&thickness=' + T.width : '';
       const flow = T.roads === 'slow' ? (dark ? 'relative-delay-dark' : 'relative-delay') : (dark ? 'relative0-dark' : 'relative0');
       const tiles = [];
       for (let ty = Math.floor(top / 512); ty * 512 < top + H / sc; ty++)
         for (let tx = Math.floor(left / 512); tx * 512 < left + W / sc; tx++) {
           const x = ((tx % n) + n) % n, pos = `left:${pct(sx(tx * 512), W)};top:${pct(sy(ty * 512), H)};${size}`;
           if (T.style !== 'simple') tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
-          tiles.push(`<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
+          tiles.push(`<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512${wide}" alt=""${wide ? ` data-fallback="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512"` : ''}>`);
         }
       map = (T.style === 'simple' ? simpleMap() : '') + `<div class="tiles">${tiles.join('')}</div>`;
     } else {
@@ -1008,10 +1010,24 @@ function applyTheme() {
   root.dataset.ts = q.get('ts') || data?.textSize || 'normal';
 }
 
+// A picture with a data-fallback (e.g. thicker traffic lines TomTom may refuse) switches to it if it fails to load.
+document.addEventListener('error', e => {
+  const i = e.target;
+  if (i.tagName === 'IMG' && i.dataset.fallback) { const f = i.dataset.fallback; delete i.dataset.fallback; i.dataset.retried = '1'; i.src = f; }
+}, true);
+
 function waitForImages(timeoutMs) {
+  [...document.images].filter(i => i.complete && !i.naturalWidth && i.dataset.fallback).forEach(i => {   // failed before we looked
+    const f = i.dataset.fallback; delete i.dataset.fallback; i.dataset.retried = '1'; i.dataset.done = '1'; i.src = f;
+  });
   const imgs = [...document.images].filter(i => !i.complete);
+  const settle = i => new Promise(res => {
+    i.addEventListener('load', res, { once: true });
+    // An error that started a fallback isn't the end: wait for the fallback picture.
+    i.addEventListener('error', () => (i.dataset.retried === '1' && !i.dataset.done ? (i.dataset.done = '1', settle(i).then(res)) : res()), { once: true });
+  });
   return Promise.race([
-    Promise.all(imgs.map(i => new Promise(res => { i.onload = i.onerror = res; }))),
+    Promise.all(imgs.map(settle)),
     new Promise(res => setTimeout(res, timeoutMs)),
   ]);
 }
