@@ -764,6 +764,12 @@ public static class WebServer
                 l.BuiltInQuotes = incoming.BuiltInQuotes;
                 l.MyQuotes = incoming.MyQuotes.Select(q => q.Trim()).Where(q => q != "").Take(200).ToList();
                 l.Countdowns = incoming.Countdowns.Where(c => c.Title.Trim() != "" && DateTime.TryParse(c.Date, out _)).Take(30).ToList();
+                // Events more than a week past are tidied away; the card only shows today on.
+                l.Events = (incoming.Events ?? new()).Where(e => e.Text.Trim() != ""
+                        && DateTime.TryParseExact(e.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+                        && d >= DateTime.Today.AddDays(-7))
+                    .Select(e => new UpcomingEvent { Date = e.Date, Text = string.Join("\n", e.Text.Replace("\r", "").Split('\n').Select(x => x.Trim()).Where(x => x != "").Take(6)) })
+                    .OrderBy(e => e.Date).Take(100).ToList();
                 l.Celebrations = incoming.Celebrations.Where(c => c.Name.Trim() != "" && c.Month is >= 1 and <= 12 && c.Day is >= 1 and <= 31)
                     .Select(c => { c.Kind = c.Kind == "anniversary" ? "anniversary" : "birthday"; return c; }).Take(300).ToList();
                 l.TickerText = (incoming.TickerText ?? "").Trim();

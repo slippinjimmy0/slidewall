@@ -160,6 +160,21 @@
   .row .match .vs { color: var(--muted); font-size: calc(var(--z, 1) * 1.7vw); font-weight: 500; }
   .row .tv { font-size: calc(var(--z, 1) * 1.4vw); color: var(--muted); text-align: right; }
 
+  /* coming up: day by day (events typed in + the teams' games) */
+  .agenda { display: flex; flex-direction: column; gap: calc(var(--z, 1) * 1.4vh); justify-content: center; }
+  .aday { display: grid; grid-template-columns: calc(var(--z, 1) * 16vw) 1fr; gap: calc(var(--z, 1) * 2vw); align-items: center; background: var(--tile); border-radius: calc(var(--z, 1) * 1.2vw); padding: calc(var(--z, 1) * 1.8vh) calc(var(--z, 1) * 1.8vw); }
+  .aday.today { box-shadow: inset calc(var(--z, 1) * .4vw) 0 0 var(--accent); }
+  .aday .when { font-size: calc(var(--z, 1) * 2.1vw); font-weight: 700; line-height: 1.15; }
+  .aday .when span { display: block; font-size: calc(var(--z, 1) * 1.5vw); font-weight: 500; color: var(--muted); }
+  .aday .items { display: flex; flex-direction: column; gap: calc(var(--z, 1) * 1vh); min-width: 0; }
+  .aday .ev { display: flex; gap: calc(var(--z, 1) * 1vw); align-items: baseline; font-size: calc(var(--z, 1) * 2.1vw); line-height: 1.2; }
+  .aday .ev i { flex: none; width: calc(var(--z, 1) * 3vw); height: 1.2em; align-self: flex-start; background: radial-gradient(circle, var(--accent) 0 calc(var(--z, 1) * .38vw), transparent calc(var(--z, 1) * .42vw)); }
+  .aday .ev b { font-weight: 650; }
+  .aday .ev span { display: block; font-size: .78em; color: var(--muted); font-weight: 500; margin-top: .15em; }
+  .aday .gm { display: flex; align-items: center; gap: calc(var(--z, 1) * 1vw); font-size: calc(var(--z, 1) * 2.1vw); font-weight: 650; }
+  .aday .gm img, .aday .gm .logo-fallback { width: calc(var(--z, 1) * 3vw); height: calc(var(--z, 1) * 3vw); object-fit: contain; flex: none; }
+  .aday .gm .t { color: var(--muted); font-weight: 500; font-size: .8em; }
+
   /* quote */
   .quote { justify-content: center; padding-left: 9vw; padding-right: 9vw; }
   .quote .mark { font-family: var(--quote); font-size: 16vw; line-height: .6; color: var(--accent); height: 9vw; }
@@ -862,13 +877,30 @@ const cards = {
   },
 
   schedule() {
-    const games = data.upcoming || []; if (!games.length) return null;
-    const n = Math.min(games.length, 5);
-    return `<div class="card">${header('Coming up')}<div class="sched grow" style="--z:${n <= 2 ? 1.35 : n === 3 ? 1.2 : n === 4 ? 1.08 : 1}">${games.slice(0, 5).map(g => {
-      const w = whenGame(g.date);
-      return `<div class="row"><div class="when">${esc(w.day)}<span>${esc(w.time)}</span></div>
-        <div class="match">${logo(g.away)}<span>${esc(g.away.name)}</span><span class="vs">at</span>${logo(g.home)}<span>${esc(g.home.name)}</span></div>
-        <div class="tv">${esc(g.league)}${g.tv ? '<br>' + esc(g.tv) : ''}</div></div>`;
+    // Day by day: what's typed in on the control page, plus the followed teams' games ("vs Kings · 7:00 PM").
+    const games = data.agendaGames || data.upcoming || [], events = data.events || [];
+    if (!games.length && !events.length) return null;
+    const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const days = new Map(), day = k => { if (!days.has(k)) days.set(k, { events: [], games: [] }); return days.get(k); };
+    events.forEach(e => day(e.date).events.push(e.lines));
+    games.forEach(g => day(ymd(new Date(g.date))).games.push(g));
+    const weight = d => d.events.reduce((n, l) => n + (l.length > 1 ? 1.6 : 1), 0) + d.games.length;
+    const picked = []; let total = 0;
+    for (const k of [...days.keys()].sort()) {
+      const w = weight(days.get(k));
+      if (picked.length && (total + w > 9 || picked.length >= 5)) break;
+      picked.push(k); total += w;
+    }
+    const z = total <= 3 ? 1.3 : total <= 5 ? 1.15 : total <= 7 ? 1.05 : .95;
+    const today = ymd(new Date());
+    return `<div class="card">${header('Coming up')}<div class="agenda grow" style="--z:${z}">${picked.map(k => {
+      const d = days.get(k), date = new Date(k + 'T12:00'), w = whenGame(date);
+      const evs = d.events.map(lines => `<div class="ev"><i></i><div><b>${esc(lines[0])}</b>${lines.length > 1 ? `<span>${lines.slice(1).map(esc).join(' · ')}</span>` : ''}</div></div>`);
+      const gms = d.games.map(g => {
+        const us = g.home.id === g.teamId ? g.home : g.away, them = us === g.home ? g.away : g.home;
+        return `<div class="gm">${logo(us)}<span>${us === g.home ? 'vs' : 'at'} ${esc(them.name)}</span><span class="t">${esc(fmtTime(g.date))}${g.tv ? ' · ' + esc(g.tv) : ''}</span></div>`;
+      });
+      return `<div class="aday ${k === today ? 'today' : ''}"><div class="when">${esc(w.day)}<span>${esc(shortDate(date))}</span></div><div class="items">${evs.join('')}${gms.join('')}</div></div>`;
     }).join('')}</div></div>`;
   },
 
@@ -926,7 +958,7 @@ const EMPTY_HINTS = {
   celebrations: 'Add birthdays and work anniversaries on the control page. It shows the ones this week and next.',
   countdowns: 'Add a countdown on the control page.',
   scores: 'Shows final scores from the last few days and games in progress for your teams.',
-  schedule: 'Pick your teams on the control page; their next games show here.',
+  schedule: 'Add events or pick your teams on the control page; they show here day by day.',
   alerts: 'Shows National Weather Service watches and warnings for your area when there are any.',
   localnews: 'Add a local news site on the control page.',
   stocks: 'Add stock symbols on the control page.',

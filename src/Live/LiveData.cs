@@ -1100,6 +1100,11 @@ public sealed class LiveData
                 localNews = _localNews.Where(h => !live.IsBlocked(h.Title, h.Summary)).Take(7),
                 scores,
                 upcoming,
+                // For the Coming up card's day-by-day view: the next two weeks of games and of the events typed in.
+                agendaGames = _games.Where(g => g.State == "pre" && g.Date > now.AddHours(-6) && g.Date < now.AddDays(15)).OrderBy(g => g.Date).Take(30),
+                events = live.Events
+                    .Where(e => DateTime.TryParseExact(e.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d >= today && d < today.AddDays(15))
+                    .OrderBy(e => e.Date).Select(e => new { date = e.Date, lines = e.Text.Split('\n') }),
                 quote = Quotes.ForToday(live, today),
                 countdowns = live.Countdowns
                     .Select(c => (c, d: DateTime.TryParse(c.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : (DateTime?)null))

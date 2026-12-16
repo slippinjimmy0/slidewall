@@ -93,6 +93,8 @@ public sealed class LiveSettings
     public List<string> MyQuotes { get; set; } = new();
 
     public List<Countdown> Countdowns { get; set; } = new();
+    /// <summary>Things happening on a day (a party, holiday store hours, an offer), shown on the Coming up card with the teams' games.</summary>
+    public List<UpcomingEvent> Events { get; set; } = new();
     public List<Celebration> Celebrations { get; set; } = new();
 
     public string TickerText { get; set; } = "";
@@ -220,6 +222,14 @@ public sealed class Countdown
     public string Date { get; set; } = "";
 }
 
+public sealed class UpcomingEvent
+{
+    /// <summary>yyyy-MM-dd</summary>
+    public string Date { get; set; } = "";
+    /// <summary>One or more lines; each shows as its own line on the card.</summary>
+    public string Text { get; set; } = "";
+}
+
 public sealed class Celebration
 {
     public string Name { get; set; } = "";
@@ -272,7 +282,7 @@ public static class LiveCards
         new("news", "National news", "Top headlines from the national sources you tick below", true),
         new("localnews", "Local news", "Headlines from the local news sites you add below", true),
         new("scores", "Scores", "Recent and live scores for your teams", true),
-        new("schedule", "Coming up", "Your teams' next games", true),
+        new("schedule", "Coming up", "Your events and your teams' games, day by day", true),
         new("markets", "Markets", "S&P 500, Dow and Nasdaq for the day (about 15 minutes delayed)", true),
         new("stocks", "Stocks", "The stock tickers you pick below (about 15 minutes delayed)", true),
         new("quote", "Quote of the day", "A new quote every day", true),

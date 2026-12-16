@@ -459,6 +459,7 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500);
 }
+const ymdToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function fmtWhen(iso) {
@@ -1225,6 +1226,13 @@ function renderLive() {
       <label class="row" style="cursor:pointer"><input type="checkbox" id="liveBuiltIn" style="width:auto" ${L.builtInQuotes ? 'checked' : ''}> Use the built-in quotes</label>
       <p class="hint">Your own quotes, one per line. Put the author after a dash: <i>Quality is everyone's job — W. Edwards Deming</i></p>
       <textarea id="liveQuotes" placeholder="One quote per line">${esc(L.myQuotes.join('\n'))}</textarea>`)}
+    ${sec('events', 'Your events (Coming up card)', ['schedule'], (() => { const n = L.events.filter(e => e.date >= ymdToday()).length; return n ? `${n} coming up` : 'None yet'; })(), `
+      <p class="hint">Things happening on a day: a party, holiday store hours, an offer. They show on the Coming up card next to your teams' games, and drop off once the day has passed. The first line is the headline; any other lines show smaller underneath it.</p>
+      <div class="chips">${L.events.map((e, i) => [e, i]).filter(([e]) => e.date >= ymdToday()).map(([e, i]) => `<span class="chip">${esc(new Date(e.date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))} · ${esc(e.text.split('\n')[0])}
+        <button title="Remove" data-live-del="events" data-i="${i}">×</button></span>`).join('') || '<span class="hint">No events coming up.</span>'}</div>
+      <div class="row" style="align-items:flex-start"><input type="date" id="liveEvDate">
+        <textarea id="liveEvText" rows="3" style="width:320px;min-height:0" placeholder="Managers Christmas party&#10;6:30 – 10:00 PM&#10;Quail Creek CC"></textarea>
+        <button class="btn small" id="liveEvAdd">Add</button> ${peek('/live/?card=schedule')}</div>`)}
     ${sec('countdowns', 'Countdowns', ['countdowns'], few(L.countdowns.map(c => c.title)) || 'None yet', `
       <div class="chips">${L.countdowns.map((c, i) => `<span class="chip">${esc(c.title)} · ${esc(c.date)}<button title="Remove" data-live-del="countdowns" data-i="${i}">×</button></span>`).join('')}</div>
       <div class="row"><input id="liveCdTitle" placeholder="What (e.g. Holiday party)" style="width:220px"><input type="date" id="liveCdDate">
@@ -1409,6 +1417,11 @@ $('#liveBody').addEventListener('click', async e => {
     const url = $('#liveFeedUrl').value.trim();
     if (!/^https?:\/\//i.test(url)) return toast('Paste the full feed address, starting with https://');
     L.localNews.push({ name: $('#liveFeedName').value.trim(), url }); return saveLive('News feed added');
+  }
+  if (t.id === 'liveEvAdd') {
+    const date = $('#liveEvDate').value, text = $('#liveEvText').value.trim();
+    if (!date || !text) return toast("Pick the date and type what's happening.");
+    L.events.push({ date, text }); L.events.sort((a, b) => a.date.localeCompare(b.date)); return saveLive('Event added');
   }
   if (t.id === 'liveCdAdd') {
     const title = $('#liveCdTitle').value.trim(), date = $('#liveCdDate').value;
