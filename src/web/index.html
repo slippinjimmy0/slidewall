@@ -968,8 +968,11 @@ function renderLive() {
       <div class="row">At night (sunset to sunrise) switch to
         <select id="liveNight"><option value="">Don't switch</option>${live.themes.filter(t => !t.light).map(t => `<option value="${t.key}" ${L.nightTheme === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
         ${L.nightTheme && live.themeNow === L.nightTheme ? '<span class="hint">(showing the night theme now)</span>' : ''}</div>
-      <div class="row">Highlight color <input type="color" id="liveAccent" value="${L.accent || (live.themes.find(t => t.key === L.theme) || {}).accent || '#c2410c'}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)">
-        ${L.accent ? '<button class="btn small" id="liveAccentReset">Use the theme\'s color</button>' : '<span class="hint">(each theme has its own; pick one to use it with every theme)</span>'}</div>
+      <div class="row">Highlight color
+        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="radio" name="accMode" value="theme" style="width:auto" ${L.accent ? '' : 'checked'}>
+          The theme's own <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${(live.themes.find(t => t.key === L.theme) || {}).accent || '#c2410c'}"></span></label>
+        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="radio" name="accMode" value="mine" style="width:auto" ${L.accent ? 'checked' : ''}> My own color</label>
+        <input type="color" id="liveAccent" value="${L.accent || (live.themes.find(t => t.key === L.theme) || {}).accent || '#c2410c'}" title="Pick a highlight color" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)"></div>
       <div class="row">Background <select id="liveBg">${[['glow','Soft glow (default)'],['plain','Plain'],['gradient','Gradient'],['dots','Dots'],['rings','Rings'],['aurora','Aurora']]
           .map(([v, n]) => `<option value="${v}" ${(L.background || 'glow') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <a href="/live/?card=countdowns" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
@@ -1203,6 +1206,10 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
   if (t.id === 'liveIcons') { L.icons = t.value; return saveLive('Weather icons changed. The screen updates within a minute.'); }
   if (t.id === 'liveRadarWx') { L.radarOnlyWhenWeather = t.checked; return saveLive(t.checked ? 'Radar shows only when there\'s weather on the map' : 'Radar always shows', true); }
+  if (t.name === 'accMode') {
+    L.accent = t.value === 'theme' ? '' : $('#liveAccent').value;
+    return saveLive(t.value === 'theme' ? 'Using the theme\'s own highlight color' : 'Using your highlight color');
+  }
   if (t.id === 'liveSky') { L.weatherBackgrounds = t.checked; return saveLive(); }
   if (t.id === 'liveNewsSum') { L.newsSummaries = t.checked; return saveLive(t.checked ? 'Summaries on' : 'Headlines only'); }
   if (t.id === 'liveTakeover') { L.alertTakeover = t.checked; return saveLive(); }
