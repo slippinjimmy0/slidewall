@@ -162,7 +162,7 @@ public sealed class LiveData
             if (wantWeather && now - _weatherAt > TimeSpan.FromMinutes(10)) await Try("weather", async () => { await FetchWeather(loc); _weatherAt = now; });
         }
 
-        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url).Concat(live.NationalSources)) + "|" + live.LocalNewsFocus + "|" + live.Place + "|" + live.IsOn("news") + live.IsOn("localnews");
+        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url).Concat(live.NationalSources)) + "|" + live.LocalNewsFocus + "|" + string.Join(",", live.NewsSkip) + "|" + live.Place + "|" + live.IsOn("news") + live.IsOn("localnews");
         if (feeds != _feedsKey) { _feedsKey = feeds; _newsAt = default; }
         if ((live.IsOn("news") || live.IsOn("localnews")) && now - _newsAt > TimeSpan.FromMinutes(15))
         {
@@ -751,7 +751,7 @@ public sealed class LiveData
         bool wantNational = s.IsOn("news") && national.Count > 0, wantLocal = s.IsOn("localnews") && s.LocalNews.Count > 0;
         var natTask = wantNational ? ReadAll(national) : Task.FromResult(new List<List<Headline>>());
         var locTask = wantLocal ? ReadAll(s.LocalNews.Select(f => (f.Url, f.Name)).ToList()) : Task.FromResult(new List<List<Headline>>());
-        var natLists = await natTask; var locLists = await locTask;
+        var natLists = Soft(await natTask, s); var locLists = Soft(await locTask, s);
         // One pool, so "the same story" is judged the same way on both cards.
         var matcher = new StoryMatcher(natLists.Concat(locLists).SelectMany(l => l));
 
@@ -778,6 +778,17 @@ public sealed class LiveData
             if (mixed.Count > 0 || locLists.Count > 0) { lock (_gate) _localNews = mixed; Changed(); }
         }
         else lock (_gate) _localNews = new();
+    }
+
+    /// <summary>Takes out the kinds of soft story (shopping, how-to, celebrities...) ticked to be left out.</summary>
+    static List<List<Headline>> Soft(List<List<Headline>> lists, LiveSettings s)
+    {
+        if (s.NewsSkip.Count == 0) return lists;
+        var left = new List<string>();
+        var kept = lists.Select(l => l.Where(h => { bool soft = StoryKinds.Of(h).Any(s.NewsSkip.Contains); if (soft) left.Add(h.Title); return !soft; }).ToList())
+                        .Where(l => l.Count > 0).ToList();
+        if (left.Count > 0) Log.Info($"Live info: left out {left.Count} soft stories: " + string.Join(" | ", left.Select(t => t.Length > 60 ? t[..60] + "…" : t)));
+        return kept;
     }
 
     static async Task<List<List<Headline>>> ReadAll(List<(string Url, string Name)> feeds)
@@ -860,7 +871,10 @@ public sealed class LiveData
         {
             var title = Clean(item.Element("title")?.Value);
             list.Add(new Headline { Title = title, Summary = Summary(item.Element("description")?.Value, title), Source = source, Published = ParseDate(item.Element("pubDate")?.Value),
-                                    Link = item.Element("link")?.Value.Trim() ?? "", Tags = item.Elements("category").Select(c => Clean(c.Value)).Where(c => c != "").ToList() });
+                                    Link = item.Element("link")?.Value.Trim() ?? "", Tags = item.Elements("category")
+                                        // Not topic keywords (the New York Times lists every subject, "Food" included), except its "Content Type".
+                                        .Where(c => !((string?)c.Attribute("domain") ?? "").Contains("keywords") || c.Value.StartsWith("Content Type"))
+                                        .Select(c => Clean(c.Value)).Where(c => c != "").ToList() });
         }
         foreach (var entry in doc.Descendants(atom + "entry"))
         {
@@ -868,7 +882,7 @@ public sealed class LiveData
             list.Add(new Headline { Title = title, Summary = Summary((entry.Element(atom + "summary") ?? entry.Element(atom + "content"))?.Value, title), Source = source, Published = ParseDate(entry.Element(atom + "updated")?.Value ?? entry.Element(atom + "published")?.Value),
                                     Link = (string?)entry.Element(atom + "link")?.Attribute("href") ?? "", Tags = entry.Elements(atom + "category").Select(c => (string?)c.Attribute("term") ?? "").Where(c => c != "").ToList() });
         }
-        return list.Where(h => h.Title != "").Take(15).ToList();
+        return list.Where(h => h.Title != "").Take(25).ToList();   // extra, since soft stories may be taken out
     }
 
     /// <summary>The feed's short description of the story: plain text, about two sentences, and blank if it only repeats the headline.</summary>

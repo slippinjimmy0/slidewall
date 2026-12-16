@@ -238,9 +238,9 @@
   .traffic .towns { position: absolute; inset: 0; }
   .traffic .town { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 1.05vw; font-weight: 500; color: var(--soft); text-shadow: 0 0 .3vw var(--bg1); }
   .traffic .town.big { font-size: 1.3vw; font-weight: 700; color: var(--ink); }
-  .traffic .town.home { transform: translate(-50%, 1.3vw); }
+  .traffic .town.at-pin { transform: translate(-50%, 1.3vw); }
   .traffic .town::before { content: ""; display: block; width: .38vw; height: .38vw; margin: 0 auto .25vh; border-radius: 50%; background: var(--muted); }
-  .traffic .town.home::before, .town.moved::before { display: none; }
+  .traffic .town.at-pin::before, .town.moved::before { display: none; }
   .traffic .over { position: absolute; left: 0; right: 0; top: 0; padding: 4.2vh 4.2vw 6vh; background: linear-gradient(180deg, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 75%, transparent) 55%, transparent 100%); }
   .traffic .over .top { margin: 0; }
   .traffic .home { position: absolute; width: 1.1vw; height: 1.1vw; margin: -.55vw 0 0 -.55vw; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 .45vw color-mix(in srgb, var(--blue) 30%, transparent); }
@@ -286,8 +286,8 @@
   .radar .town { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 1.05vw; font-weight: 500; color: var(--soft);
     text-shadow: 0 0 .35vw var(--bg1), 0 0 .35vw var(--bg1), 0 0 .2vw var(--bg1); }
   .radar .town.big { font-size: 1.3vw; font-weight: 700; color: var(--ink); }
-  .radar .town.home { transform: translate(-50%, 1.3vw); }
-  .radar .town.home::before { display: none; }
+  .radar .town.at-pin { transform: translate(-50%, 1.3vw); }
+  .radar .town.at-pin::before { display: none; }
   .radar .town::before { content: ""; display: block; width: .38vw; height: .38vw; margin: 0 auto .25vh; border-radius: 50%; background: var(--muted); }
   .radar img.rain { opacity: .88; image-rendering: auto; }
   .radar .over { position: absolute; left: 0; right: 0; top: 0; padding: 4.2vh 4.2vw 6vh; background: linear-gradient(180deg, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 70%, transparent) 55%, transparent 100%); }
@@ -437,7 +437,7 @@ function radarTowns(cx, cy, res, W, H, pinX = W / 2, pinY = H / 2, list = data.m
     if (!spot) return;
     placed.push(at(spot));
     const moved = spot[0] || spot[1];
-    out.push(`<div class="town${big ? ' big' : ''}${home ? ' home' : ''}${moved ? ' moved' : ''}" style="left:${((px + spot[0]) / W * 100).toFixed(2)}%;top:${((py + spot[1]) / H * 100).toFixed(2)}%">${esc(p.name)}</div>`);
+    out.push(`<div class="town${big ? ' big' : ''}${home ? ' at-pin' : ''}${moved ? ' moved' : ''}" style="left:${((px + spot[0]) / W * 100).toFixed(2)}%;top:${((py + spot[1]) / H * 100).toFixed(2)}%">${esc(p.name)}</div>`);
   });
   return out.join('');
 }
@@ -762,7 +762,7 @@ const cards = {
       const blocked = b => b.y0 < H * .14 || b.y1 > H * .9 || b.x0 < W * .01 || b.x1 > W * .99 ||
         (T.legend && b.y1 > H * .8 && (T.list === 'left' ? b.x1 > W * .75 : b.x0 < W * .25));
       return `<img class="plainmap" src="${radarMapUrl(bbox, W, H, T.shade !== false)}" alt=""><img class="plainmap" src="${roadsMapUrl(bbox, W, H, T.signs === true)}" alt="">
-        <div class="towns">${radarTowns(cx, cy, res, W, H, W * T.homeX, H * T.homeY, data.trafficPlaces, blocked, 'traffic')}</div>`;
+        <div class="towns">${radarTowns(cx, cy, res, W, H, T.homeDot === false ? -1e6 : W * T.homeX, T.homeDot === false ? -1e6 : H * T.homeY, data.trafficPlaces, blocked, 'traffic')}</div>`;
     };
     if (T.key) {
       const dark = tone === 'dark', k = encodeURIComponent(T.key), n = 2 ** tz, size = `width:${pct(512 * sc, W)};height:${pct(512 * sc, H)}`;

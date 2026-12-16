@@ -71,6 +71,8 @@ public sealed class LiveSettings
     /// <summary>Stories on the local sites that aren't about the area (most local TV sites mix in national news):
     /// "first" puts the local ones first, "only" leaves the others out, "all" mixes everything as it comes.</summary>
     public string LocalNewsFocus { get; set; } = "first";
+    /// <summary>Kinds of soft story left off both news cards (keys from StoryKinds.All: shopping, howto, entertainment...).</summary>
+    public List<string> NewsSkip { get; set; } = StoryKinds.All.Where(k => k.SkipByDefault).Select(k => k.Key).ToList();
 
     public bool BuiltInQuotes { get; set; } = true;
     /// <summary>One per line: "Quote — Author" (the author part is optional).</summary>

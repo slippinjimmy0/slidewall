@@ -713,6 +713,7 @@ public static class WebServer
                 trafficUsage = new { checks = liveData.TrafficUsage.Checks, tiles = liveData.TrafficUsage.Tiles, checkLimit = LiveData.TrafficCheckLimit, tileLimit = LiveData.TrafficTileLimit, paused = liveData.TrafficPaused },
                 leagues = LiveLeagues.All.Select(l => new { path = l.Path, name = l.Name }),
                 newsSources = NationalNews.All.Select(n => new { key = n.Key, name = n.Name, kind = n.Kind }),
+                storyKinds = StoryKinds.All.Select(k => new { key = k.Key, name = k.Name }),
                 showingNow = displays.Live?.ActiveCards(s),
                 problem = displays.Live?.Problem,
             };
@@ -748,6 +749,7 @@ public static class WebServer
                 l.LocalNews = incoming.LocalNews.Where(f => Uri.TryCreate(f.Url, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http"))
                     .Select(f => new NewsFeed { Url = f.Url.Trim(), Name = string.IsNullOrWhiteSpace(f.Name) ? new Uri(f.Url).Host.Replace("www.", "") : f.Name.Trim() })
                     .Take(6).ToList();
+                l.NewsSkip = (incoming.NewsSkip ?? new()).Where(k => StoryKinds.All.Any(x => x.Key == k)).Distinct().ToList();
                 l.LocalNewsFocus = incoming.LocalNewsFocus is "only" or "all" ? incoming.LocalNewsFocus : "first";
                 l.BuiltInQuotes = incoming.BuiltInQuotes;
                 l.MyQuotes = incoming.MyQuotes.Select(q => q.Trim()).Where(q => q != "").Take(200).ToList();

@@ -173,3 +173,59 @@ public static class UsStates
         new("WV", "54", "West Virginia", "W.Va."), new("WI", "55", "Wisconsin", "Wis."), new("WY", "56", "Wyoming", "Wyo."),
     };
 }
+
+/// <summary>
+/// Sorts out the soft stories news sites mix in with the news: shopping deals, how-to advice, celebrities, food and
+/// travel, opinion columns and sports. It goes by the site's own section (the web address and the feed's categories)
+/// and by tell-tale headlines ("How to...", "25% off").
+/// </summary>
+public static class StoryKinds
+{
+    public sealed record Kind(string Key, string Name, bool SkipByDefault, string[] Sections, Regex? Headline);
+
+    static Regex R(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static readonly Kind[] All =
+    {
+        new("shopping", "Shopping, deals and betting picks", true,
+            new[] { "deals", "deal", "shopping", "select", "coupons", "underscored", "commerce", "product-reviews", "reviews", "gift-guide", "gifts", "buying-guide", "best-products" },
+            R(@"\b\d{1,2}% off\b|\bdeals?\b.*\b(today|now|sale)\b|\bon sale\b|\bbest gifts?\b|\bgift guide\b|\bdiscounts?\b|\bcoupons?\b|\bBlack Friday\b|\bCyber Monday\b|\bPrime Day\b|\bthat (?:are|is) (?:worth|on sale)|^This \$\d|\btoday'?s top pick\b|\bbest bets?\b|\bpicks? (?:and|&) predictions?\b|\bodds,? picks\b")),
+        new("howto", "How-to and advice", true,
+            new[] { "personaltech", "how-to", "howto", "advice", "explainers", "service", "content type: service", "wellness", "personal-finance", "money-tips" },
+            R(@"^(?:WATCH:\s*)?How to\b|^Here'?s how\b|\beverything (?:you|\w+ want you) (?:need )?to know\b|^\d+ (?:ways|tips|things|signs|mistakes|habits|foods|easy)\b|^(?:Should|Do|Does|Can|Is|Are) (?:you|your)\b|\btips for\b|^Why you should\b")),
+        new("entertainment", "Celebrities and entertainment", true,
+            new[] { "entertainment", "celebrity", "celebrities", "culture", "outkick-culture", "movies", "tv", "television", "music", "arts", "style", "gma", "pop-culture", "royals", "streaming" },
+            R(@"\b(?:world premiere|red carpet|box office|season finale)\b")),
+        new("lifestyle", "Food, travel and lifestyle", true,
+            new[] { "lifestyle", "food", "food-drink", "dining", "recipes", "cooking", "travel", "home", "homes", "real-estate", "pets", "parenting", "relationships", "horoscope", "horoscopes", "games", "puzzles", "restaurants", "fashion", "beauty" },
+            R(@"\brecipes?\b|\bhoroscopes?\b|\bcrossword\b|\bwordle\b")),
+        new("opinion", "Opinion columns", true,
+            new[] { "opinion", "opinions", "commentary", "op-ed", "editorials", "columns", "columnists", "perspective" },
+            R(@"\|\s*Opinion\s*$|^Opinion\s*[:|]")),
+        new("sports", "Sports", false,
+            new[] { "sports", "sport", "outkick-sports", "nfl", "nba", "mlb", "nhl", "ncaa", "college-sports", "golf", "soccer" },
+            null),
+    };
+
+    /// <summary>The kinds of soft story this one is (none for ordinary news).</summary>
+    public static IEnumerable<string> Of(Headline h)
+    {
+        // Sections: the parts of the web address's path (/food-drink/..., /select/shopping/...) and the feed's
+        // categories, split the same way ("fox-news/tech/topics/security", "Opinions - Judiciary").
+        var sections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Uri.TryCreate(h.Link, UriKind.Absolute, out var u))
+        {
+            var parts = u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var p in parts.Take(Math.Max(0, parts.Length - 1)).Take(3)) sections.Add(p);   // not the story's own name at the end
+        }
+        foreach (var t in h.Tags)
+        {
+            if (t.Contains('/')) { sections.Add(t.TrimEnd('/').Split('/')[^1].Trim()); continue; }   // "fox-news/entertainment/genres/crime": crime
+            sections.Add(t.Trim());
+            foreach (var p in Regex.Split(t, @"\s*,\s*|\s+-\s+")) if (p != "") sections.Add(p.Trim());   // "Opinions - Judiciary"
+        }
+        foreach (var k in All)
+            if (k.Sections.Any(sections.Contains) || k.Headline != null && k.Headline.IsMatch(h.Title))
+                yield return k.Key;
+    }
+}
