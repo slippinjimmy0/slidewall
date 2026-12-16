@@ -36,9 +36,9 @@ The Radar card can be set to show only when there's rain, snow or a weather aler
 
 The news cards show a short summary under each headline (from the news source's own feed); untick it under National news for headlines only. Under **Keep these out of the news** you can list words or phrases (whole words, so "crash" also catches "crashes" and "crashed"); any story that mentions one in its headline or summary is left off both news cards.
 
-Everything is set under **Live info screen** on the web page: zip code, teams, news feeds, and the look:
+Everything is set under **Live info screen** on the web page, in four tabs: **Cards** (which cards, their order and times), **What's on them** (zip code, teams, stocks, news, quotes, countdowns, birthdays; each section folds up and shows a one-line summary), **Look**, and **Message & alerts**. The look options:
 
-- **Themes:** Light (the default), Sand, Sky, Mint, Navy, Charcoal, Midnight black, Slate teal, Ocean, Forest green, Burgundy, Plum and Espresso, plus an optional highlight color. Upload the company logo and there's also a theme made from the logo's colors.
+- **Themes:** Light (the default), Sand, Sky, Mint, Navy, Charcoal, Midnight black, Slate teal, Ocean, Forest green, Burgundy, Plum and Espresso, each with its own highlight color. Upload the company logo and there's also a theme made from the logo's colors.
 - **At night:** optionally switch to a dark theme between sunset and sunrise.
 - **Background:** soft glow, plain, gradient, dots, rings or aurora.
 - **Text size:** normal, large or extra large for the list cards (news, schedule, countdowns, celebrations, history, stocks, markets), which show fewer items when the text is bigger.

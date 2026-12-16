@@ -125,6 +125,33 @@
 
   /* live info */
   .live-intro { color: var(--muted); font-size: 13px; margin: 0; }
+  .ltabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 2px; flex-wrap: wrap; }
+  .ltabs button { font: inherit; font-size: 14px; font-weight: 600; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 9px 14px; margin-bottom: -1px; cursor: pointer; }
+  .ltabs button:hover { color: var(--text); }
+  .ltabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .lpane { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+  .lpane .hint { color: var(--muted); font-size: 13px; margin: 0; }
+  .lpane input[type=text], .lpane input[type=url], .lpane input[type=date], .lpane input:not([type]) { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
+  .lpane select { width: auto; max-width: 100%; padding: 6px 8px; }
+  .lpane textarea { width: 100%; min-height: 80px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; resize: vertical; box-sizing: border-box; }
+  details.lsec { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin: 0; padding: 0; }
+  .lpane > .lsec + .lsec { margin-top: -4px; }
+  .lsec > summary { display: flex; gap: 12px; align-items: baseline; padding: 12px 14px; cursor: pointer; list-style: none; }
+  .lsec > summary::-webkit-details-marker { display: none; }
+  .lsec > summary::before { content: '›'; color: var(--muted); font-weight: 700; transition: transform .15s; display: inline-block; width: 8px; }
+  .lsec[open] > summary::before { transform: rotate(90deg); }
+  .lsec > summary b { font-size: 14px; white-space: nowrap; }
+  .lsec > summary .st { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .lsec.off > summary b { color: var(--muted); }
+  .lsec .warn { color: #b45309; }
+  .lsec-body { display: flex; flex-direction: column; gap: 8px; padding: 2px 14px 14px 34px; }
+  .lsec-body h5 { margin: 8px 0 0; font-size: 13px; }
+  .fgrid { display: grid; grid-template-columns: 140px 1fr; gap: 18px 18px; align-items: start; }
+  .fgrid > .fl { font-weight: 600; font-size: 14px; padding-top: 7px; }
+  .fgrid > div:not(.fl):not(.row) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  @media (max-width: 640px) { .fgrid { grid-template-columns: 1fr; gap: 4px; } .fgrid > .fl { padding-top: 12px; } }
+  .peek { font-size: 13px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .peek:hover { text-decoration: underline; }
   .live-group { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .live-group h4 { margin: 0; font-size: 14px; }
   .live-group .hint { color: var(--muted); font-size: 13px; margin: 0; }
@@ -944,63 +971,29 @@ function fitThumbs() {
 }
 addEventListener('resize', fitThumbs);
 
+// Which tab and which fold-up sections were open, so a save (which redraws everything) keeps your place.
+let liveTab = localStorage.getItem('liveTab') || 'cards';
+const liveOpen = new Set(JSON.parse(localStorage.getItem('liveOpen') || '[]'));
+const pickList = (id, opts, cur) => `<select id="${id}">${opts.map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+const peek = (url, text = 'See how it looks') => `<a class="peek" href="${url}" target="_blank">${text} ↗</a>`;
+
 function renderLive() {
   const L = live.settings;
   const on = k => (L.cards[k] ?? live.cards.find(c => c.key === k).on);
   const usedBy = state ? state.monitors.filter(m => m.live).map(screenName) : [];
-  $('#liveBody').innerHTML = `
-    <p class="live-intro">Pick <b>Live info</b> in a screen's dropdown at the top of this page to show these cards on it. They take turns, like slides, and anything with nothing to show is skipped.
-      ${usedBy.length ? `Showing now on: <b>${esc(usedBy.join(', '))}</b>.` : 'No screen is showing it yet.'}</p>
-    ${live.problem ? `<div class="live-problem">${esc(live.problem)}</div>` : ''}
+  const cardName = k => live.cards.find(c => c.key === k).title;
+  // One fold-up section on the "What's on them" tab. The summary line says what's set, or that its cards are off.
+  const sec = (id, title, cards, status, body) => {
+    const off = cards.length && !cards.some(on);
+    return `<details class="lsec ${off ? 'off' : ''}" data-sec="${id}" ${liveOpen.has(id) ? 'open' : ''}>
+      <summary><b>${title}</b><span class="st">${off ? `${cards.map(cardName).join(' and ')} ${cards.length > 1 ? 'are' : 'is'} turned off` : status}</span></summary>
+      <div class="lsec-body">${body}</div></details>`;
+  };
+  const few = (arr, n = 3) => arr.length ? esc(arr.slice(0, n).join(', ')) + (arr.length > n ? ` +${arr.length - n} more` : '') : '';
+  const srcNames = live.newsSources.filter(n => L.nationalSources.includes(n.key)).map(n => n.name);
+  const tabs = [['cards', 'Cards'], ['content', 'What\'s on them'], ['look', 'Look'], ['message', 'Message & alerts']];
 
-    <div class="live-group">
-      <h4>Where</h4>
-      <div class="row">Zip code <input id="liveZip" value="${esc(L.zip)}" maxlength="5" inputmode="numeric" style="width:90px">
-        <button class="btn small" id="liveZipBtn">Save</button>
-        <span class="hint">${L.place ? 'Weather for <b>' + esc(L.place) + '</b>' : 'Needed for the weather cards.'}</span></div>
-    </div>
-
-    <div class="live-group">
-      <h4>Colors and style</h4>
-      <div class="swatches">${live.themes.map(t => `<button class="sw ${L.theme === t.key ? 'on' : ''}" data-theme-pick="${t.key}" title="${esc(t.name)}">
-        <span class="p" style="background:linear-gradient(160deg, ${t.bg2}, ${t.bg1});color:${t.ink}"><b>Aa</b><i style="background:${L.accent || t.accent}"></i></span>
-        <span class="nm">${esc(t.name)}${t.key === 'light' ? ' (default)' : ''}</span></button>`).join('')}</div>
-      <div class="row">At night (sunset to sunrise) switch to
-        <select id="liveNight"><option value="">Don't switch</option>${live.themes.filter(t => !t.light).map(t => `<option value="${t.key}" ${L.nightTheme === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
-        ${L.nightTheme && live.themeNow === L.nightTheme ? '<span class="hint">(showing the night theme now)</span>' : ''}</div>
-      <div class="row">Highlight color
-        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="radio" name="accMode" value="theme" style="width:auto" ${L.accent ? '' : 'checked'}>
-          The theme's own <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${(live.themes.find(t => t.key === L.theme) || {}).accent || '#c2410c'}"></span></label>
-        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="radio" name="accMode" value="mine" style="width:auto" ${L.accent ? 'checked' : ''}> My own color</label>
-        <input type="color" id="liveAccent" value="${L.accent || (live.themes.find(t => t.key === L.theme) || {}).accent || '#c2410c'}" title="Pick a highlight color" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)"></div>
-      <div class="row">Background <select id="liveBg">${[['glow','Soft glow (default)'],['plain','Plain'],['gradient','Gradient'],['dots','Dots'],['rings','Rings'],['aurora','Aurora']]
-          .map(([v, n]) => `<option value="${v}" ${(L.background || 'glow') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <a href="/live/?card=countdowns" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
-      <div class="row">Font <select id="liveFont">${[['standard','Standard (default)'],['modern','Modern'],['friendly','Friendly'],['bold','Bold'],['classic','Classic']]
-          .map(([v, n]) => `<option value="${v}" ${(L.font || 'standard') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        Text size <select id="liveTs">${[['normal','Normal (default)'],['large','Large'],['xlarge','Extra large']]
-          .map(([v, n]) => `<option value="${v}" ${(L.textSize || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <a href="/live/?card=news" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
-      <p class="hint" style="margin-top:-4px">Bigger text is easier to read from the back of the room; cards with lists show a few fewer items.</p>
-      <div class="row">Clock <select id="liveFace"><option value="digital">Digital</option><option value="analog" ${L.clockFace === 'analog' ? 'selected' : ''}>Analog (clock face)</option></select>
-        <select id="liveH24"><option value="0">12-hour (2:30 PM)</option><option value="1" ${L.clock24 ? 'selected' : ''}>24-hour (14:30)</option></select>
-        <a href="/live/?card=clock" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
-      <div class="row">Weather icons <select id="liveIcons">${[['meteocons','Meteocons (default)'],['emoji','Windows emoji'],['fluent','3D'],['flat','Simple flat']]
-          .map(([v, n]) => `<option value="${v}" ${(L.icons || 'meteocons') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <a href="/live/?card=weather" target="_blank" style="font-size:13px;color:var(--accent)">See how they look</a></div>
-      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveSky" style="width:auto" ${L.weatherBackgrounds ? 'checked' : ''}> Weather cards match the sky outside (sunny, night, rain, snow, sunrise and sunset)</label>
-      <div class="row logo-row">Company logo
-        ${L.logoFile ? `<img src="/live/logo?f=${encodeURIComponent(L.logoFile)}" alt="" class="logo-prev">
-          <button class="btn small" id="liveLogoBtn">Replace…</button><button class="btn small" id="liveLogoDel">Remove</button>
-          <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveLogoOn" style="width:auto" ${L.logoOnCards ? 'checked' : ''}> Show it on the cards (top right)</label>`
-        : '<button class="btn small" id="liveLogoBtn">Upload the logo…</button><span class="hint">A PNG with a see-through background looks best.</span>'}
-        <input type="file" id="liveLogoFile" accept=".png,.jpg,.jpeg,.gif,.bmp" class="hidden"></div>
-      ${L.logoFile && !L.logoPalette ? '<p class="hint" style="margin-top:-4px">That logo is black and white, so there\'s no "From your logo" theme; the others all work with it.</p>' : ''}
-      ${L.logoPalette ? '<p class="hint" style="margin-top:-4px">"From your logo" is in the themes above, made from the logo\'s colors.</p>' : ''}
-    </div>
-
-    <div class="live-group">
-      <h4>Cards to show</h4>
+  const cardsTab = `
       <div class="row">Show each card for <input type="number" id="liveSecs" min="5" max="300" value="${L.secondsPerCard}"> seconds, unless you give a card its own time below.</div>
       <p class="hint">They come around in this order (◀ ▶ to move one). Click a picture to see it full size. Faded cards are turned off; a card with nothing to show right now is skipped.</p>
       <div class="gallery">${cardOrder().map((k, i, all) => {
@@ -1018,105 +1011,153 @@ function renderLive() {
             ${[5, 8, 10, 15, 20, 30, 45, 60].filter(n => n !== L.secondsPerCard).map(n => `<option value="${n}" ${secs === n ? 'selected' : ''}>${n} seconds</option>`).join('')}
             ${secs && ![5, 8, 10, 15, 20, 30, 45, 60].includes(secs) ? `<option value="${secs}" selected>${secs} seconds</option>` : ''}
           </select></div>`;
-      }).join('')}</div>
-    </div>
+      }).join('')}</div>`;
 
-    <div class="live-group">
-      <h4>Your teams <span class="hint" style="font-weight:400">(for Scores and Coming up)</span></h4>
+  const contentTab = `
+    <p class="hint">Click a section to open it. Each line shows what's set right now.</p>
+    ${sec('where', 'Location', [], L.place ? 'Weather for ' + esc(L.place) : '<span class="warn">Zip code needed for the weather cards</span>', `
+      <div class="row">Zip code <input id="liveZip" value="${esc(L.zip)}" maxlength="5" inputmode="numeric" style="width:90px">
+        <button class="btn small" id="liveZipBtn">Save</button>
+        <span class="hint">${L.place ? 'Weather for <b>' + esc(L.place) + '</b>' : 'Needed for the weather cards.'}</span></div>`)}
+    ${sec('teams', 'Your teams', ['scores', 'schedule'], few(L.teams.map(t => t.name)) || 'No teams yet', `
+      <p class="hint">For the Scores and Coming up cards.</p>
       <div class="chips">${L.teams.length ? L.teams.map((t, i) => `<span class="chip">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.name)}
         <button title="Remove" data-live-del="teams" data-i="${i}">×</button></span>`).join('') : '<span class="hint">No teams yet.</span>'}</div>
       <div class="row">
         <select id="liveLeague"><option value="">Choose a league…</option>${live.leagues.map(l => `<option value="${l.path}">${esc(l.name)}</option>`).join('')}</select>
         <select id="liveTeam" disabled><option>Then a team…</option></select>
         <button class="btn small" id="liveTeamAdd" disabled>Add team</button>
-      </div>
-    </div>
-
-    <div class="live-group">
-      <h4>Stocks <span class="hint" style="font-weight:400">(for the Stocks card; prices are about 15 minutes behind)</span></h4>
+      </div>`)}
+    ${sec('stocks', 'Stocks', ['stocks'], few(L.tickers, 5) || 'No stocks yet', `
+      <p class="hint">For the Stocks card. Prices are about 15 minutes behind.</p>
       <div class="chips">${L.tickers.length ? L.tickers.map((t, i) => `<span class="chip">${esc(t)}<button title="Remove" data-live-del="tickers" data-i="${i}">×</button></span>`).join('') : '<span class="hint">No stocks yet.</span>'}</div>
       <div class="row"><input id="liveTicker1" placeholder="Symbol (e.g. AAPL)" maxlength="12" style="width:170px;text-transform:uppercase">
-        <button class="btn small" id="liveTickerAdd">Add stock</button></div>
-    </div>
-
-    <div class="live-group">
-      <h4>National news</h4>
-      <p class="hint">Tick the sources to mix on the National news card. They take turns, newest first, so every ticked source gets on the card. The card fits about 6 headlines, so 3 to 6 sources work best.</p>
+        <button class="btn small" id="liveTickerAdd">Add stock</button></div>`)}
+    ${sec('news', 'News', ['news', 'localnews'], [few(srcNames) || 'No national sources', L.localNews.length ? `${L.localNews.length} local` : '', (L.newsBlocked || []).length ? `${L.newsBlocked.length} blocked word${L.newsBlocked.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '), `
+      <h5>National sources</h5>
+      <p class="hint">They take turns, newest first, so every ticked source gets on the card. The card fits about 6 headlines, so 3 to 6 sources work best.</p>
       <div class="live-cards">${live.newsSources.map(n => `<label><input type="checkbox" data-news-src="${n.key}" ${L.nationalSources.includes(n.key) ? 'checked' : ''}>
         <span>${esc(n.name)}<small>${esc(n.kind)}</small></span></label>`).join('')}</div>
-      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveNewsSum" style="width:auto" ${L.newsSummaries !== false ? 'checked' : ''}> Show a short summary under each headline (national and local news)</label>
-    </div>
-
-    <div class="live-group">
-      <h4>Local news</h4>
-      <p class="hint">For local headlines, add a news site's RSS feed address (most local TV and newspaper sites have one).</p>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveNewsSum" style="width:auto" ${L.newsSummaries !== false ? 'checked' : ''}> Show a short summary under each headline (national and local)</label>
+      <h5>Local news sites</h5>
+      <p class="hint">Add a news site's RSS feed address (most local TV and newspaper sites have one).</p>
       <div class="chips">${L.localNews.map((f, i) => `<span class="chip" title="${esc(f.url)}">${esc(f.name)}<button title="Remove" data-live-del="localNews" data-i="${i}">×</button></span>`).join('')}</div>
       <div class="row"><input id="liveFeedName" placeholder="Name (e.g. Channel 5)" style="width:170px"><input type="url" id="liveFeedUrl" placeholder="Feed address (https://…)" style="flex:1;min-width:220px">
         <button class="btn small" id="liveFeedAdd">Add</button></div>
-    </div>
-
-    <div class="live-group">
-      <h4>Keep these out of the news</h4>
-      <p class="hint">Stories that mention any of these words or phrases are skipped on both news cards (the headline and summary are checked; "crash" also catches crashes and crashed).</p>
+      <h5>Keep these out of the news</h5>
+      <p class="hint">Stories that mention any of these are skipped on both news cards (headline and summary; "crash" also catches crashes and crashed).</p>
       <div class="chips">${(L.newsBlocked || []).length ? L.newsBlocked.map((w, i) => `<span class="chip">${esc(w)}<button title="Remove" data-live-del="newsBlocked" data-i="${i}">×</button></span>`).join('') : '<span class="hint">Nothing blocked yet.</span>'}</div>
       <div class="row"><input id="liveBlockWord" placeholder="Word or phrase (e.g. shooting)" maxlength="60" style="width:260px">
-        <button class="btn small" id="liveBlockAdd">Add</button></div>
-    </div>
-
-    <div class="live-group">
-      <h4>Quote of the day</h4>
+        <button class="btn small" id="liveBlockAdd">Add</button></div>`)}
+    ${sec('quote', 'Quote of the day', ['quote'], [L.builtInQuotes ? 'Built-in quotes' : '', L.myQuotes.length ? `${L.myQuotes.length} of your own` : ''].filter(Boolean).join(' + ') || '<span class="warn">No quotes to show</span>', `
       <label class="row" style="cursor:pointer"><input type="checkbox" id="liveBuiltIn" style="width:auto" ${L.builtInQuotes ? 'checked' : ''}> Use the built-in quotes</label>
       <p class="hint">Your own quotes, one per line. Put the author after a dash: <i>Quality is everyone's job — W. Edwards Deming</i></p>
-      <textarea id="liveQuotes" placeholder="One quote per line">${esc(L.myQuotes.join('\n'))}</textarea>
-    </div>
-
-    <div class="live-group">
-      <h4>Countdowns ${on('countdowns') ? '' : '<span class="hint" style="font-weight:400">(turn on the Countdowns card above to show these)</span>'}</h4>
+      <textarea id="liveQuotes" placeholder="One quote per line">${esc(L.myQuotes.join('\n'))}</textarea>`)}
+    ${sec('countdowns', 'Countdowns', ['countdowns'], few(L.countdowns.map(c => c.title)) || 'None yet', `
       <div class="chips">${L.countdowns.map((c, i) => `<span class="chip">${esc(c.title)} · ${esc(c.date)}<button title="Remove" data-live-del="countdowns" data-i="${i}">×</button></span>`).join('')}</div>
       <div class="row"><input id="liveCdTitle" placeholder="What (e.g. Holiday party)" style="width:220px"><input type="date" id="liveCdDate">
-        <button class="btn small" id="liveCdAdd">Add</button></div>
-    </div>
-
-    <div class="live-group">
-      <h4>Birthdays &amp; work anniversaries ${on('celebrations') ? '' : '<span class="hint" style="font-weight:400">(turn on that card above to show these)</span>'}</h4>
+        <button class="btn small" id="liveCdAdd">Add</button></div>`)}
+    ${sec('celebrations', 'Birthdays &amp; work anniversaries', ['celebrations'], L.celebrations.length ? `${L.celebrations.length} added` : 'None yet', `
       <p class="hint">Each one shows during the week before it. Only the month and day are shown; for anniversaries the year counts the years.</p>
       <div class="chips">${L.celebrations.map((c, i) => `<span class="chip">${c.kind === 'birthday' ? '🎂' : '🎉'} ${esc(c.name)} · ${MONTHS[c.month - 1]} ${c.day}${c.year && c.kind === 'anniversary' ? ', ' + c.year : ''}
         <button title="Remove" data-live-del="celebrations" data-i="${i}">×</button></span>`).join('')}</div>
       <div class="row"><input id="liveCeName" placeholder="Name" style="width:180px">
         <select id="liveCeKind"><option value="birthday">Birthday</option><option value="anniversary">Work anniversary</option></select>
         <input type="date" id="liveCeDate" title="For birthdays any year is fine; only the month and day are used.">
-        <button class="btn small" id="liveCeAdd">Add</button></div>
-    </div>
+        <button class="btn small" id="liveCeAdd">Add</button></div>`)}`;
 
-    <div class="live-group">
-      <h4>Scrolling message</h4>
-      <p class="hint">A line of text that scrolls along the bottom of the screens, like "Inventory due Friday".</p>
-      <div class="row"><input id="liveTicker" value="${esc(L.tickerText)}" maxlength="300" placeholder="Message" style="flex:1;min-width:260px">
-        <button class="btn small" id="liveTickerSave">${L.tickerOn ? 'Update' : 'Show it'}</button>
-        ${L.tickerOn ? '<button class="btn small" id="liveTickerOff">Stop showing it</button>' : ''}</div>
+  const lookTab = `
+    <div class="fgrid">
+      <div class="fl">Theme</div>
+      <div><div class="swatches">${live.themes.map(t => `<button class="sw ${L.theme === t.key ? 'on' : ''}" data-theme-pick="${t.key}" title="${esc(t.name)}">
+        <span class="p" style="background:linear-gradient(160deg, ${t.bg2}, ${t.bg1});color:${t.ink}"><b>Aa</b><i style="background:${t.accent}"></i></span>
+        <span class="nm">${esc(t.name)}${t.key === 'light' ? ' (default)' : ''}</span></button>`).join('')}</div></div>
+
+      <div class="fl">At night</div>
+      <div class="row">Sunset to sunrise, switch to
+        <select id="liveNight"><option value="">Don't switch</option>${live.themes.filter(t => !t.light).map(t => `<option value="${t.key}" ${L.nightTheme === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+        ${L.nightTheme && live.themeNow === L.nightTheme ? '<span class="hint">(showing it now)</span>' : ''}</div>
+
+      <div class="fl">Background</div>
+      <div class="row">${pickList('liveBg', [['glow','Soft glow (default)'],['plain','Plain'],['gradient','Gradient'],['dots','Dots'],['rings','Rings'],['aurora','Aurora']], L.background || 'glow')} ${peek('/live/?card=countdowns')}</div>
+
+      <div class="fl">Text</div>
+      <div><div class="row">${pickList('liveFont', [['standard','Standard font (default)'],['modern','Modern font'],['friendly','Friendly font'],['bold','Bold font'],['classic','Classic font']], L.font || 'standard')}
+        ${pickList('liveTs', [['normal','Normal size (default)'],['large','Large'],['xlarge','Extra large']], L.textSize || 'normal')} ${peek('/live/?card=news')}</div>
+        <p class="hint">Bigger text is easier to read from the back of the room; cards with lists show a few fewer items.</p></div>
+
+      <div class="fl">Clock</div>
+      <div class="row">${pickList('liveFace', [['digital','Digital'],['analog','Analog (clock face)']], L.clockFace === 'analog' ? 'analog' : 'digital')}
+        ${pickList('liveH24', [['0','12-hour (2:30 PM)'],['1','24-hour (14:30)']], L.clock24 ? '1' : '0')} ${peek('/live/?card=clock')}</div>
+
+      <div class="fl">Weather</div>
+      <div><div class="row">Icons ${pickList('liveIcons', [['meteocons','Meteocons (default)'],['emoji','Windows emoji'],['fluent','3D'],['flat','Simple flat']], L.icons || 'meteocons')} ${peek('/live/?card=weather', 'See them')}</div>
+        <label class="row" style="cursor:pointer"><input type="checkbox" id="liveSky" style="width:auto" ${L.weatherBackgrounds ? 'checked' : ''}> Background matches the sky outside (sunny, night, rain, snow, sunrise, sunset)</label></div>
+
+      <div class="fl">Company logo</div>
+      <div><div class="row logo-row">
+        ${L.logoFile ? `<img src="/live/logo?f=${encodeURIComponent(L.logoFile)}" alt="" class="logo-prev">
+          <button class="btn small" id="liveLogoBtn">Replace…</button><button class="btn small" id="liveLogoDel">Remove</button>`
+        : '<button class="btn small" id="liveLogoBtn">Upload the logo…</button><span class="hint">A PNG with a see-through background looks best.</span>'}
+        <input type="file" id="liveLogoFile" accept=".png,.jpg,.jpeg,.gif,.bmp" class="hidden"></div>
+        ${L.logoFile ? `<label class="row" style="cursor:pointer"><input type="checkbox" id="liveLogoOn" style="width:auto" ${L.logoOnCards ? 'checked' : ''}> Show it at the top right of the cards</label>` : ''}
+        ${L.logoFile && !L.logoPalette ? '<p class="hint">That logo is black and white, so there\'s no "From your logo" theme; the others all work with it.</p>' : ''}
+        ${L.logoPalette ? '<p class="hint">"From your logo" is in the themes above, made from the logo\'s colors.</p>' : ''}</div>
+    </div>`;
+
+  const messageTab = `
+    <div class="fgrid">
+      <div class="fl">Scrolling message</div>
+      <div><p class="hint">A line of text that scrolls along the bottom of the screens, like "Inventory due Friday".</p>
+        <div class="row"><input id="liveTicker" value="${esc(L.tickerText)}" maxlength="300" placeholder="Message" style="flex:1;min-width:240px">
+          <button class="btn small" id="liveTickerSave">${L.tickerOn ? 'Update' : 'Show it'}</button>
+          ${L.tickerOn ? '<button class="btn small" id="liveTickerOff">Stop showing it</button>' : ''}</div>
+        <p class="hint">${L.tickerOn ? '<b style="color:var(--text)">Showing now.</b>' : 'Not showing.'}</p></div>
+
+      <div class="fl">Where</div>
       <div class="row"><label style="cursor:pointer"><input type="radio" name="tickWhere" value="all" style="width:auto" ${L.tickerEverywhere ? 'checked' : ''}> On every screen</label>
         <label style="cursor:pointer"><input type="radio" name="tickWhere" value="live" style="width:auto" ${L.tickerEverywhere ? '' : 'checked'}> Only on Live info screens</label></div>
-      <div class="row">Look <select id="liveTickStyle">${[['theme','Match the theme (default)'],['accent','Highlight color bar'],['dark','Black'],['light','White']]
-          .map(([v, n]) => `<option value="${v}" ${(L.tickerStyle || 'theme') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        Size <select id="liveTickSize">${[['small','Small'],['normal','Normal (default)'],['large','Large']]
-          .map(([v, n]) => `<option value="${v}" ${(L.tickerSize || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        Speed <select id="liveTickSpeed">${[['slow','Slow'],['normal','Normal (default)'],['fast','Fast']]
-          .map(([v, n]) => `<option value="${v}" ${(L.tickerSpeed || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-    </div>
 
-    <div class="live-group">
-      <h4>Severe weather</h4>
-      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveTakeover" style="width:auto" ${L.alertTakeover ? 'checked' : ''}>
-        During a tornado, severe thunderstorm or flash flood warning for ${L.place ? esc(L.place) : 'your zip code'}, show the warning on every screen until it ends</label>
+      <div class="fl">Look</div>
+      <div class="row">${pickList('liveTickStyle', [['theme','Match the theme (default)'],['accent','Theme\'s highlight color'],['dark','Black'],['light','White']], L.tickerStyle || 'theme')}
+        ${pickList('liveTickSize', [['small','Small'],['normal','Normal size'],['large','Large']], L.tickerSize || 'normal')}
+        ${pickList('liveTickSpeed', [['slow','Slow'],['normal','Normal speed'],['fast','Fast']], L.tickerSpeed || 'normal')}</div>
+
+      <div class="fl">Severe weather</div>
+      <label class="row" style="cursor:pointer;align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" id="liveTakeover" style="width:auto;margin-top:3px" ${L.alertTakeover ? 'checked' : ''}>
+        <span style="flex:1;min-width:0">During a tornado, severe thunderstorm or flash flood warning for ${L.place ? esc(L.place) : 'your zip code'}, show the warning on every screen until it ends. ${peek('/live/?card=alerts&sample=1', 'See an example')}</span></label>
     </div>`;
-}
 
+  $('#liveBody').innerHTML = `
+    <p class="live-intro">Pick <b>Live info</b> in a screen's dropdown at the top of this page to show these cards on it.
+      ${usedBy.length ? `Showing now on: <b>${esc(usedBy.join(', '))}</b>.` : 'No screen is showing it yet.'}</p>
+    ${live.problem ? `<div class="live-problem">${esc(live.problem)}</div>` : ''}
+    <div class="ltabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-ltab="${k}" class="${liveTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="lpane ${liveTab === 'cards' ? '' : 'hidden'}" data-pane="cards">${cardsTab}</div>
+    <div class="lpane ${liveTab === 'content' ? '' : 'hidden'}" data-pane="content">${contentTab}</div>
+    <div class="lpane ${liveTab === 'look' ? '' : 'hidden'}" data-pane="look">${lookTab}</div>
+    <div class="lpane ${liveTab === 'message' ? '' : 'hidden'}" data-pane="message">${messageTab}</div>`;
+}
+// Fold-up sections: remember which are open ('toggle' doesn't bubble, so listen while capturing).
+$('#liveBody').addEventListener('toggle', e => {
+  const id = e.target.dataset && e.target.dataset.sec; if (!id) return;
+  e.target.open ? liveOpen.add(id) : liveOpen.delete(id);
+  localStorage.setItem('liveOpen', JSON.stringify([...liveOpen]));
+}, true);
 $('#liveDetails').addEventListener('toggle', e => {
   if (e.target.open && !live) loadLive().catch(err => { $('#liveBody').textContent = err.message; });
   else if (e.target.open) fitThumbs();
 });
 
 $('#liveBody').addEventListener('click', async e => {
+  const tb = e.target.closest('[data-ltab]');
+  if (tb) {
+    liveTab = tb.dataset.ltab; localStorage.setItem('liveTab', liveTab);
+    document.querySelectorAll('[data-ltab]').forEach(b => b.classList.toggle('on', b === tb));
+    document.querySelectorAll('.lpane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== liveTab));
+    if (liveTab === 'cards') fitThumbs();
+    return;
+  }
   const t = e.target;
   const L = live?.settings; if (!L) return;
   if (t.dataset.liveDel) { L[t.dataset.liveDel].splice(Number(t.dataset.i), 1); return saveLive('Removed'); }
@@ -1174,7 +1215,6 @@ $('#liveBody').addEventListener('click', async e => {
     try { await api('DELETE', '/api/live/logo'); toast('Logo removed'); await loadLive(); refresh(); } catch (err) { toast(err.message); }
     return;
   }
-  if (t.id === 'liveAccentReset') { L.accent = ''; return saveLive('Back to the theme\'s color'); }
   if (t.id === 'liveTickerOff') { L.tickerOn = false; return saveLive('Message taken off the screens'); }
 });
 
@@ -1218,13 +1258,8 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveBuiltIn') { L.builtInQuotes = t.checked; return saveLive(); }
   if (t.id === 'liveQuotes') { L.myQuotes = t.value.split('\n').map(x => x.trim()).filter(Boolean); return saveLive('Quotes saved'); }
   if (t.name === 'tickWhere') { L.tickerEverywhere = t.value === 'all'; return saveLive(); }
-  if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
   if (t.id === 'liveIcons') { L.icons = t.value; return saveLive('Weather icons changed. The screen updates within a minute.'); }
   if (t.id === 'liveRadarWx') { L.radarOnlyWhenWeather = t.checked; return saveLive(t.checked ? 'Radar shows only when there\'s weather on the map' : 'Radar always shows', true); }
-  if (t.name === 'accMode') {
-    L.accent = t.value === 'theme' ? '' : $('#liveAccent').value;
-    return saveLive(t.value === 'theme' ? 'Using the theme\'s own highlight color' : 'Using your highlight color');
-  }
   if (t.id === 'liveSky') { L.weatherBackgrounds = t.checked; return saveLive(); }
   if (t.id === 'liveNewsSum') { L.newsSummaries = t.checked; return saveLive(t.checked ? 'Summaries on' : 'Headlines only'); }
   if (t.id === 'liveTakeover') { L.alertTakeover = t.checked; return saveLive(); }

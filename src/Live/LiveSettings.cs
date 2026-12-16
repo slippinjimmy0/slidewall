@@ -61,7 +61,8 @@ public sealed class LiveSettings
     public double TickerBandShare => TickerSize switch { "small" => .062, "large" => .088, _ => .075 };
     public double TickerCrossSeconds => TickerSpeed switch { "slow" => 15, "fast" => 8, _ => 11 };
     /// <summary>Optional accent color (#rrggbb) that overrides the theme's.</summary>
-    public string Accent { get; set; } = "";
+    /// <summary>Retired (each theme uses its own highlight color). Kept so old settings files still load; always empty.</summary>
+    public string Accent { get => ""; set { } }
     /// <summary>Card key to on/off. Cards missing here use their default.</summary>
     public Dictionary<string, bool> Cards { get; set; } = new();
 
