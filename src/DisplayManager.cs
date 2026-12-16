@@ -116,10 +116,10 @@ public sealed class DisplayManager
     /// What a monitor's window is really drawing right now, as a JPEG (null if that monitor doesn't exist).
     /// Rendered by the app itself, so it works whatever else is on screen.
     /// </summary>
-    public byte[]? Capture(int monitorNumber) => _ui.Invoke(() =>
+    public byte[]? Capture(int monitorNumber, int width = 960) => _ui.Invoke(() =>
     {
         var w = _windows.FirstOrDefault(x => x.Monitor.Number == monitorNumber);
-        return w?.CaptureJpeg(960);
+        return w?.CaptureJpeg(width);
     }, DispatcherPriority.Normal, System.Threading.CancellationToken.None, TimeSpan.FromSeconds(5));
 
     void QueueRefresh()

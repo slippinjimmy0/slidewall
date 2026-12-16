@@ -12,7 +12,7 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
   - in the room: **Ctrl+Alt+P** (press again to resume), or move the mouse and click **Pause the displays**, or use the tray icon
   - on the web page: pause for 30 min to 4 hours, until 7 AM tomorrow, or until resumed
   - a pause started in the room ends on its own after 2 hours (changeable under Settings), so nobody has to remember to turn the screens back on
-- **See what's on it right now** on each screen card shows exactly what that screen is drawing right now.
+- **Watch it live** on each screen card opens that screen in a new browser tab and follows along about once a second.
 
 | After an upload, it asks where to show it | Each slideshow has a **Show on…** menu |
 |---|---|
@@ -38,7 +38,7 @@ Two extras work on every screen, not just Live info ones:
 - **Scrolling message:** a line of text along the bottom of the screens ("Inventory due Friday"). It can be shown on every screen or only on Live info screens.
 - **Severe weather takeover:** during a tornado, severe thunderstorm, flash flood or similar short-term warning for your zip code, every screen shows the warning until it ends (unless the screens are paused). Can be turned off.
 
-No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), radar from NOAA over a US Geological Survey map, "On this day" from Wikipedia, zip codes from zippopotam.us, scores from ESPN's public scoreboard feed, and stock prices from Yahoo Finance's public chart feed (about 15 minutes delayed). The ESPN and Yahoo feeds are unofficial and could change; if one does, those cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
+No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), radar from NOAA over a plain map of state and county lines and town names from the Census Bureau (TIGERweb), "On this day" from Wikipedia, zip codes from zippopotam.us, scores from ESPN's public scoreboard feed, and stock prices from Yahoo Finance's public chart feed (about 15 minutes delayed). The ESPN and Yahoo feeds are unofficial and could change; if one does, those cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
 
 ## How it stays running
 

@@ -33,6 +33,9 @@ public sealed class LiveData
     bool _marketOpen;
     string _tickersKey = "";
     string _historyDay = "";
+    List<MapPlace> _mapPlaces = new();
+    string _mapKey = "";
+    DateTime _mapTriedAt;
     DateTime _weatherAt, _alertsAt, _newsAt, _sportsAt, _scoreboardAt, _historyTriedAt;
     string _locationKey = "", _teamsKey = "", _feedsKey = "";
     string? _forecastUrl, _hourlyUrl, _stationsUrl;
@@ -102,6 +105,13 @@ public sealed class LiveData
         {
             await Try("news", FetchNews);
             _newsAt = now;
+        }
+
+        string mapKey = live.Lat is double mla && live.Lon is double mlo ? $"{mla:F3},{mlo:F3},380" : "";
+        if (live.IsOn("radar") && mapKey != "" && mapKey != _mapKey && now - _mapTriedAt > TimeSpan.FromMinutes(30))
+        {
+            _mapTriedAt = now;
+            await Try("radar map towns", () => FetchMapPlaces(live.Lat!.Value, live.Lon!.Value, mapKey));
         }
 
         if (live.IsOn("history") && _historyDay != DateTime.Today.ToString("yyyyMMdd") && now - _historyTriedAt > TimeSpan.FromMinutes(30))
@@ -191,6 +201,37 @@ public sealed class LiveData
             if (stocks.Count > 0 || tickers.Count == 0) _stocks = stocks;
             _marketOpen = idx.Concat(stocks).Any(q => q.Open);
         }
+        Changed();
+    }
+
+    // ---------- radar map town names ----------
+
+    /// <summary>
+    /// Towns and cities around the radar map, biggest first, from the Census Bureau's public map service
+    /// (urban areas; public domain, no account). The card picks which names fit without crowding.
+    /// </summary>
+    async Task FetchMapPlaces(double lat, double lon, string key)
+    {
+        const double R = 6378137, res = 380, W = 1920, H = 1080;   // same area as the radar card (keep in step with live.html)
+        double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
+        string bbox = string.Join(",", new[] { x - W / 2 * res, y - H / 2 * res, x + W / 2 * res, y + H / 2 * res }.Select(v => v.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+        var url = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/88/query" +
+            $"?geometry={bbox}&geometryType=esriGeometryEnvelope&inSR=3857&spatialRel=esriSpatialRelIntersects" +
+            "&outFields=BASENAME,AREALAND,INTPTLAT,INTPTLON&orderByFields=AREALAND%20DESC&resultRecordCount=150&returnGeometry=false&f=json";
+        using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
+        var list = new List<MapPlace>();
+        foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
+        {
+            var a = f.GetProperty("attributes");
+            string name = a.GetProperty("BASENAME").GetString() ?? "";
+            name = Regex.Replace(name, @",\s*[A-Z]{2}(--[A-Z]{2})*$", "");   // "Sherman--Denison, TX" -> "Sherman--Denison"
+            name = name.Split("--")[0].Trim();                               // -> "Sherman"
+            if (name == "") continue;
+            double Coord(string n) => double.Parse(a.GetProperty(n).GetString() ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+            list.Add(new MapPlace { Name = name, Lat = Coord("INTPTLAT"), Lon = Coord("INTPTLON"), Area = a.GetProperty("AREALAND").GetDouble() });
+        }
+        lock (_gate) { _mapPlaces = list; }
+        _mapKey = key;
         Changed();
     }
 
@@ -629,6 +670,7 @@ public sealed class LiveData
                 lon = live.Lon,
                 weatherBackgrounds = live.WeatherBackgrounds,
                 icons = live.Icons,
+                mapPlaces = _mapPlaces,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
                 gameOn = _games.Any(g => g.State == "in"),
                 markets = _indices,
@@ -710,6 +752,14 @@ public sealed class Quote
     public bool Open { get; set; }
     /// <summary>Prices through the day, every 5 minutes (for the little chart).</summary>
     public List<double> Points { get; set; } = new();
+}
+
+public sealed class MapPlace
+{
+    public string Name { get; set; } = "";
+    public double Lat { get; set; }
+    public double Lon { get; set; }
+    public double Area { get; set; }
 }
 
 public sealed class HistoryItem

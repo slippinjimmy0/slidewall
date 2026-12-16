@@ -147,23 +147,15 @@
     --tile: rgba(255,255,255,.13); --line: rgba(255,255,255,.18); color: var(--ink); }
   .card[class*=sky-] .label { color: #fde68a; }
   .sky-clear-day { background: radial-gradient(circle at 88% 8%, rgba(255,214,120,.55), transparent 32%), linear-gradient(180deg, #1c5fc4 0%, #3f8de0 60%, #6fb0ee 100%); }
-  .sky-clear-night { background:
-      radial-gradient(circle at 12% 22%, rgba(255,255,255,.75) 0 1.5px, transparent 2.5px) 0 0 / 170px 150px,
-      radial-gradient(circle at 63% 71%, rgba(255,255,255,.55) 0 1px, transparent 2px) 0 0 / 230px 190px,
-      radial-gradient(circle at 40% 40%, rgba(255,255,255,.4) 0 1px, transparent 2px) 0 0 / 120px 110px,
-      linear-gradient(180deg, #060b1f 0%, #121b45 70%, #23306a 100%); }
+  .sky-clear-night { background: linear-gradient(180deg, #050915 0%, #0c1536 55%, #1b2a5e 88%, #2e3f78 100%); }
   .sky-cloudy-day { background: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.22), transparent 55%), linear-gradient(180deg, #4a5d78 0%, #71849e 100%); }
   .sky-cloudy-night { background: radial-gradient(ellipse at 70% 0%, rgba(160,175,200,.18), transparent 55%), linear-gradient(180deg, #151c2b 0%, #2a3448 100%); }
-  .sky-rain { background: repeating-linear-gradient(104deg, transparent 0 26px, rgba(200,220,255,.07) 26px 28px),
-      linear-gradient(180deg, #1f2c40 0%, #34465f 100%); }
-  .sky-storm { background: radial-gradient(circle at 80% 5%, rgba(190,170,255,.35), transparent 35%),
-      repeating-linear-gradient(104deg, transparent 0 30px, rgba(200,210,255,.06) 30px 32px),
-      linear-gradient(180deg, #170f2e 0%, #2d2350 100%); }
-  .sky-snow { background:
-      radial-gradient(circle at 20% 30%, rgba(255,255,255,.55) 0 2.5px, transparent 3.5px) 0 0 / 95px 95px,
-      radial-gradient(circle at 70% 65%, rgba(255,255,255,.4) 0 1.8px, transparent 2.8px) 0 0 / 140px 130px,
-      linear-gradient(180deg, #44587a 0%, #8297b5 100%); }
-  .sky-fog { background: repeating-linear-gradient(180deg, rgba(255,255,255,.05) 0 60px, transparent 60px 130px), linear-gradient(180deg, #4b5563 0%, #7a8494 100%); }
+  .sky-rain { background: linear-gradient(180deg, #1a2536 0%, #2c3c53 60%, #3a4d66 100%); }
+  .sky-storm { background: linear-gradient(180deg, #120c24 0%, #241c42 60%, #33295a 100%); }
+  .sky-snow { background: linear-gradient(180deg, #3d4f6e 0%, #6a7f9f 60%, #8a9dba 100%); }
+  .sky-fog { background: linear-gradient(180deg, #4b5563 0%, #6b7584 60%, #858e9c 100%); }
+  .skyfx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  .card[class*=sky-] > :not(.skyfx) { position: relative; z-index: 1; }
   .wnow .sunmoon { display: flex; gap: 2.4vw; margin-top: 3vh; font-size: 1.6vw; color: var(--muted); }
   .wnow .sunmoon b { color: var(--ink); font-weight: 600; }
 
@@ -175,15 +167,22 @@
   .ico-flat { width: 1.05em; height: 1.05em; background: var(--ink); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 
   /* radar */
-  .radar { padding: 0; overflow: hidden; background: var(--bg1); }
+  .radar { padding: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--bg2) 70%, var(--bg1)), var(--bg1) 75%); }
   .radar img.map, .radar img.rain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .radar img.map { filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.55); }
-  [data-theme=light] .radar img.map { filter: saturate(.55) brightness(1.02); }
+  .radar .towns { position: absolute; inset: 0; }
+  .radar .town { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 1.05vw; font-weight: 500; color: var(--soft);
+    text-shadow: 0 0 .35vw var(--bg1), 0 0 .35vw var(--bg1), 0 0 .2vw var(--bg1); }
+  .radar .town.big { font-size: 1.3vw; font-weight: 700; color: var(--ink); }
+  .radar .town.home { transform: translate(-50%, 1.3vw); }
+  .radar .town.home::before { display: none; }
+  .radar .town::before { content: ""; display: block; width: .38vw; height: .38vw; margin: 0 auto .25vh; border-radius: 50%; background: var(--muted); }
   .radar img.rain { opacity: .88; image-rendering: auto; }
   .radar .over { position: absolute; left: 0; right: 0; top: 0; padding: 4.2vh 4.2vw 6vh; background: linear-gradient(180deg, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 70%, transparent) 55%, transparent 100%); }
   .radar .top { margin: 0; }
   .radar .pin { position: absolute; left: 50%; top: 50%; width: 1.1vw; height: 1.1vw; margin: -.55vw 0 0 -.55vw; border-radius: 50%;
     background: var(--accent); box-shadow: 0 0 0 .5vw color-mix(in srgb, var(--accent) 35%, transparent), 0 0 1.2vw rgba(0,0,0,.6); }
+  .radar .when .t { min-width: 7.6vw; font-variant-numeric: tabular-nums; }
+  .radar .when small { font-size: 1.1vw; font-weight: 500; color: var(--muted); }
   .radar .when { position: absolute; left: 4.2vw; bottom: 11vh; display: flex; align-items: center; gap: 1.2vw;
     background: color-mix(in srgb, var(--bg1) 82%, transparent); padding: 1.3vh 1.4vw; border-radius: 1vw; font-size: 1.5vw; font-weight: 600; }
   .radar .steps { display: flex; gap: .45vw; }
@@ -239,7 +238,58 @@ let data = null;
 let frameIndex = 0, frameCount = 1;   // radar loop: which picture of the loop is being drawn
 
 // ---------- sky, sun and moon ----------
+// ---------- radar map ----------
+
+// A plain theme-colored outline map (state and county lines, shaded towns) from the Census Bureau's
+// public TIGERweb map service, so the rain and the town names are what stand out.
+function cssColor(name, alpha) {
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+  c.fillRect(0, 0, 1, 1);
+  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  return [r, g, b, Math.round(alpha * 255)];
+}
+function radarMapUrl(bbox, W, H) {
+  const line = (color, width) => ({ type: 'esriSLS', style: 'esriSLSSolid', color, width });
+  const layer = (id, symbol) => ({ id, source: { type: 'mapLayer', mapLayerId: id }, drawingInfo: { renderer: { type: 'simple', symbol } } });
+  const dl = [
+    layer(88, { type: 'esriSFS', style: 'esriSFSSolid', color: cssColor('--accent', .16), outline: line([0, 0, 0, 0], 0) }),   // towns
+    layer(82, { type: 'esriSFS', style: 'esriSFSNull', outline: line(cssColor('--muted', .22), .5) }),                       // counties
+    layer(80, { type: 'esriSFS', style: 'esriSFSNull', outline: line(cssColor('--soft', .75), 1.6) }),                       // states
+  ];
+  return 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/export?bbox=' + bbox +
+    `&bboxSR=3857&imageSR=3857&size=${W},${H}&format=png32&transparent=true&f=image&dynamicLayers=` + encodeURIComponent(JSON.stringify(dl));
+}
+// Town names: biggest first, skipping any that would crowd one already placed or sit under the header,
+// time bar or legend.
+function radarTowns(cx, cy, res, W, H) {
+  const places = data.mapPlaces || [];
+  if (!places.length) return '';
+  const R = 6378137, vw = window.innerWidth / 100, ctx = document.createElement('canvas').getContext('2d');
+  const font = getComputedStyle(document.body).fontFamily;
+  const placed = [], out = [];
+  const blocked = (b) => b.y0 < H * .15 || b.y1 > H * .97 || b.x0 < W * .01 || b.x1 > W * .99 ||
+    (b.y1 > H * .74 && (b.x0 < W * .36 || b.x1 > W * .68));
+  places.forEach((p, i) => {
+    if (out.length >= 26) return;
+    const big = i < 6;
+    const px = (p.lon * Math.PI / 180 * R - cx) / res + W / 2;
+    const py = H / 2 - (Math.log(Math.tan(Math.PI / 4 + p.lat * Math.PI / 360)) * R - cy) / res;
+    ctx.font = `${big ? 700 : 500} ${(big ? 1.3 : 1.05) * vw}px ${font}`;
+    const w = ctx.measureText(p.name).width * (W / window.innerWidth), h = (big ? 1.3 : 1.05) * vw * (W / window.innerWidth) * 1.9;
+    const home = Math.hypot(px - W / 2, py - H / 2) < 30;   // the town under the pin: name goes just below it
+    const oy = home ? 1.3 * vw * (W / window.innerWidth) + h / 2 : 0;
+    const b = { x0: px - w / 2 - 14, x1: px + w / 2 + 14, y0: py + oy - h / 2 - 6, y1: py + oy + h / 2 + 6 };
+    if (blocked(b) || placed.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)) return;
+    placed.push(b);
+    out.push(`<div class="town${big ? ' big' : ''}${home ? ' home' : ''}" style="left:${(px / W * 100).toFixed(2)}%;top:${(py / H * 100).toFixed(2)}%">${esc(p.name)}</div>`);
+  });
+  return out.join('');
+}
+
 function sky() {
+  const force = new URLSearchParams(location.search).get('sky');   // preview: ?sky=rain, ?sky=clear-night …
+  if (force) return 'sky-' + force;
   const n = data?.weather?.now;
   if (!n || data.weatherBackgrounds === false) return '';
   const c = n.icon || '';
@@ -478,7 +528,7 @@ const cards = {
 
   radar() {
     if (data.lat == null) return null;
-    const R = 6378137, res = 611.5, W = 1920, H = 1080;   // about 1,150 miles across: storms show up well before they arrive
+    const R = 6378137, res = 380, W = 1920, H = 1080;   // about 700 miles across: the home state, and storms coming in from next door
     const x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
     const bbox = [x - W / 2 * res, y - H / 2 * res, x + W / 2 * res, y + H / 2 * res].map(v => v.toFixed(0)).join(',');
     const total = Math.max(1, frameCount), f = Math.min(frameIndex, total - 1);
@@ -486,13 +536,14 @@ const cards = {
     // Times are rounded to 10 minutes so every screen and preview asks for the same pictures.
     const t = new Date(Math.floor((Date.now() - minsAgo * 60000) / 600000) * 600000);
     const time = minsAgo ? '&time=' + t.toISOString().replace(/\.\d+Z$/, 'Z') : '';
-    const map = `https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=png&f=image`;
+    const map = radarMapUrl(bbox, W, H);
     const rain = `https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetMap&layers=conus_bref_qcd&styles=&crs=EPSG:3857&bbox=${bbox}&width=${W}&height=${H}&format=image/png&transparent=true${time}`;
     const steps = Array.from({ length: total }, (_, i) => `<i class="${i === f ? 'on' : i < f ? 'past' : ''}"></i>`).join('');
     return `<div class="card radar"><img class="map" src="${map}" alt=""><img class="rain" src="${rain}" alt="">
+      <div class="towns">${radarTowns(x, y, res, W, H)}</div>
       <div class="pin"></div>
       <div class="over">${header('Radar')}</div>
-      ${total > 1 ? `<div class="when"><span>${minsAgo ? minsAgo + ' min ago' : 'Now'}</span><div class="steps">${steps}</div></div>` : ''}
+      ${total > 1 ? `<div class="when"><small>Past hour</small><div class="steps">${steps}</div><span class="t">${fmtTime(minsAgo ? t : new Date())}</span></div>` : ''}
       <div class="legend">Light <span class="bar"></span> Heavy</div></div>`;
   },
 
@@ -651,10 +702,116 @@ function waitForImages(timeoutMs) {
   ]);
 }
 
+// ---------- sky scenery for the weather cards ----------
+
+// Seeded so the same sky is drawn all day: redrawing the clock each minute doesn't visibly change it.
+function rng(seed) {
+  let a = 0; for (const ch of seed) a = (a * 31 + ch.charCodeAt(0)) | 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function skyScene(kind) {
+  const W = 1920, H = 1080, r = rng(kind + new Date().toDateString());
+  const between = (a, b) => a + r() * (b - a);
+  const f = n => n.toFixed(1);
+  let defs = `<filter id="b3"><feGaussianBlur stdDeviation="3"/></filter><filter id="b8"><feGaussianBlur stdDeviation="8"/></filter>
+    <filter id="b22"><feGaussianBlur stdDeviation="22"/></filter><filter id="b60"><feGaussianBlur stdDeviation="60"/></filter>`, body = '';
+
+  const stars = (count, maxY, dim = 1) => {
+    let out = '';
+    for (let i = 0; i < count; i++) {
+      const x = between(0, W), y = Math.pow(r(), 1.5) * maxY, big = r() < .06;
+      const rad = big ? between(1.5, 2.3) : between(.5, 1.3), o = (big ? between(.75, 1) : between(.25, .8)) * dim;
+      const tint = r() < .15 ? '#cfe0ff' : r() < .1 ? '#ffe9c4' : '#ffffff';
+      out += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rad)}" fill="${tint}" opacity="${o.toFixed(2)}"/>`;
+      if (big) out += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rad * 4)}" fill="${tint}" opacity="${(o * .18).toFixed(2)}" filter="url(#b3)"/>`;
+      if (big && r() < .35) out += `<path d="M${f(x - rad * 6)} ${f(y)}H${f(x + rad * 6)}M${f(x)} ${f(y - rad * 6)}V${f(y + rad * 6)}" stroke="${tint}" stroke-width=".7" opacity="${(o * .5).toFixed(2)}"/>`;
+    }
+    return out;
+  };
+  // A soft cloud: overlapping puffs on a flat-ish base, blurred together.
+  const cloud = (cx, cy, w, color, opacity, blur = 'b8') => {
+    let puffs = '';
+    const n = 6 + Math.floor(r() * 4);
+    for (let i = 0; i < n; i++) {
+      const px = cx - w / 2 + (i + .5) * w / n + between(-w * .04, w * .04);
+      const edge = 1 - Math.abs(i - (n - 1) / 2) / n;         // taller in the middle
+      const pr = w / n * between(.7, 1.1) * (.7 + edge);
+      puffs += `<circle cx="${f(px)}" cy="${f(cy - pr * .45)}" r="${f(pr)}"/>`;
+    }
+    puffs += `<rect x="${f(cx - w / 2)}" y="${f(cy - w * .06)}" width="${f(w)}" height="${f(w * .1)}" rx="${f(w * .05)}"/>`;
+    return `<g fill="${color}" opacity="${opacity}" filter="url(#${blur})">${puffs}</g>`;
+  };
+  const cloudBank = (count, yMin, yMax, color, oMin, oMax, wMin, wMax) => {
+    let out = '';
+    for (let i = 0; i < count; i++)
+      out += cloud(between(-100, W + 100), between(yMin, yMax), between(wMin, wMax), color, between(oMin, oMax).toFixed(2), r() < .5 ? 'b8' : 'b22');
+    return out;
+  };
+  const rain = (count, o) => {
+    let out = '';
+    for (let i = 0; i < count; i++) {
+      const x = between(-200, W), y = between(-50, H), len = between(28, 90);
+      out += `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x + len * .28)}" y2="${f(y + len)}" stroke="#c8daf5" stroke-width="${f(between(.8, 1.8))}" stroke-linecap="round" opacity="${between(o * .4, o).toFixed(2)}"/>`;
+    }
+    return out;
+  };
+
+  switch (kind) {
+    case 'sky-clear-night':
+      body = `<ellipse cx="${W * .55}" cy="${H * .32}" rx="${W * .75}" ry="${H * .09}" transform="rotate(-18 ${W * .55} ${H * .32})" fill="#9db4ff" opacity=".09" filter="url(#b60)"/>
+        <ellipse cx="${W * .5}" cy="${H * 1.05}" rx="${W * .7}" ry="${H * .2}" fill="#5a73c9" opacity=".25" filter="url(#b60)"/>` + stars(320, H * .95);
+      break;
+    case 'sky-clear-day':
+      body = `<circle cx="${W * .88}" cy="${H * .1}" r="${H * .45}" fill="#ffe1a0" opacity=".28" filter="url(#b60)"/>
+        <circle cx="${W * .88}" cy="${H * .1}" r="${H * .12}" fill="#fff4d6" opacity=".55" filter="url(#b22)"/>` +
+        Array.from({ length: 9 }, (_, i) => { const a = 100 + i * 11 + between(-3, 3);
+          return `<path d="M${W * .88} ${H * .1}L${f(W * .88 + Math.cos(a * Math.PI / 180) * W)} ${f(H * .1 + Math.sin(a * Math.PI / 180) * W)}" stroke="#fff6dc" stroke-width="${f(between(30, 70))}" opacity=".05" filter="url(#b22)"/>`; }).join('') +
+        cloudBank(3, H * .55, H * .9, '#ffffff', .12, .22, 260, 480);
+      break;
+    case 'sky-cloudy-day':
+      body = cloudBank(5, H * .05, H * .4, '#e8eef6', .18, .32, 420, 760) + cloudBank(6, H * .45, H * 1, '#ffffff', .1, .2, 320, 620);
+      break;
+    case 'sky-cloudy-night':
+      body = stars(90, H * .7, .6) + cloudBank(6, H * .05, H * .55, '#3a4766', .45, .7, 420, 800) + cloudBank(4, H * .6, H * 1, '#4a5878', .2, .35, 320, 620);
+      break;
+    case 'sky-rain':
+      body = cloudBank(7, -H * .05, H * .3, '#0f1826', .45, .7, 480, 820) + rain(260, .28);
+      break;
+    case 'sky-storm': {
+      const bx = between(W * .55, W * .85);
+      let d = `M${f(bx)} ${f(H * .12)}`, x = bx, y = H * .12;
+      while (y < H * .78) { x += between(-45, 45); y += between(40, 90); d += `L${f(x)} ${f(y)}`; }
+      body = `<circle cx="${f(bx)}" cy="${H * .2}" r="${H * .35}" fill="#b9a8ff" opacity=".22" filter="url(#b60)"/>` +
+        cloudBank(8, -H * .05, H * .35, '#0b0718', .5, .75, 480, 860) +
+        `<path d="${d}" fill="none" stroke="#e9e3ff" stroke-width="10" opacity=".25" filter="url(#b8)"/>
+         <path d="${d}" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round" opacity=".7"/>` + rain(220, .22);
+      break;
+    }
+    case 'sky-snow': {
+      body = cloudBank(5, -H * .05, H * .3, '#dfe7f3', .12, .25, 480, 820);
+      for (let i = 0; i < 230; i++) {
+        const near = r() < .18, rad = near ? between(3, 6) : between(1, 2.8);
+        body += `<circle cx="${f(between(0, W))}" cy="${f(between(0, H))}" r="${f(rad)}" fill="#ffffff" opacity="${(near ? between(.35, .6) : between(.3, .8)).toFixed(2)}"${near ? ' filter="url(#b3)"' : ''}/>`;
+      }
+      break;
+    }
+    case 'sky-fog':
+      for (let i = 0; i < 9; i++)
+        body += `<ellipse cx="${f(between(0, W))}" cy="${f(H * (.15 + i * .1) + between(-30, 30))}" rx="${f(between(W * .4, W * .8))}" ry="${f(between(40, 90))}" fill="#ffffff" opacity="${between(.06, .14).toFixed(2)}" filter="url(#b22)"/>`;
+      break;
+    default: return '';
+  }
+  return `<svg class="skyfx" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`;
+}
+
 function draw(name) {
   let html = null;
   try { html = (cards[name] || cards.clock)(); } catch (e) { console.error(e); }
   $('#root').innerHTML = html || cards.clock();
+  document.querySelectorAll('.card[class*=sky-]').forEach(c => {
+    const kind = [...c.classList].find(k => k.startsWith('sky-'));
+    c.insertAdjacentHTML('afterbegin', skyScene(kind));
+  });
   // Lists drop their last items rather than run off the bottom (into the ticker).
   document.querySelectorAll('.grow').forEach(box => {
     while (box.scrollHeight > box.clientHeight + 2 && box.children.length > 1) box.lastElementChild.remove();

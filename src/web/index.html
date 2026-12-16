@@ -545,7 +545,7 @@ function render() {
           <span class="num" title="The number shown on the screen by 'Which screen is which?'">#${m.number}</span></div>
         <div class="screen ${s.paused && (deck || m.live) ? 'dim' : ''}">${screen}</div>
         <select data-mon="${m.number}">${deckOptions(m.deckId, 'Nothing (screen off)')}</select>
-        <div class="mon-foot">${deck ? `${deck.seconds} seconds per slide · ` : m.live ? `${s.live.seconds} seconds per card · ` : ''}<a href="/api/monitors/${m.number}/capture" target="_blank" title="See exactly what this screen is showing right now" style="color:inherit">See what's on it right now</a></div>
+        <div class="mon-foot">${deck ? `${deck.seconds} seconds per slide · ` : m.live ? `${s.live.seconds} seconds per card · ` : ''}<a href="/watch/${m.number}" target="_blank" title="Opens this screen in a new tab and follows along live" style="color:inherit">Watch it live ↗</a></div>
       </div>`;
     }).join('') : '<div class="empty">No monitors detected on the display PC.</div>';
   }

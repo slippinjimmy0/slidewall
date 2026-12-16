@@ -504,11 +504,14 @@ public static class WebServer
             return Results.Ok(new { ok = true });
         });
 
-        app.MapGet("/api/monitors/{number:int}/capture", (int number) =>
+        app.MapGet("/api/monitors/{number:int}/capture", (int number, int? w) =>
         {
-            var jpg = displays.Capture(number);
+            var jpg = displays.Capture(number, Math.Clamp(w ?? 960, 320, 1920));
             return jpg == null ? Results.NotFound() : Results.File(jpg, "image/jpeg");
         });
+
+        // A screen, live, in its own browser tab (follows along about once a second).
+        app.MapGet("/watch/{number:int}", (int number) => Results.Content(WatchPage.Replace("{{N}}", number.ToString()), "text/html; charset=utf-8"));
 
         app.MapPost("/api/identify", () => { displays.Identify(); return Results.Ok(new { ok = true }); });
 
@@ -709,6 +712,39 @@ public static class WebServer
 
     static IResult CachedFile(string path, string type) =>
         Results.File(path, type, lastModified: File.GetLastWriteTimeUtc(path));
+
+    const string WatchPage = """
+        <!DOCTYPE html>
+        <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Screen {{N}} live</title>
+        <style>
+          html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font: 14px "Segoe UI", system-ui, sans-serif; }
+          img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+          .tag { position: fixed; left: 14px; top: 12px; color: #fff; background: rgba(0,0,0,.55); padding: 5px 11px; border-radius: 99px;
+            display: flex; gap: 7px; align-items: center; opacity: .85; transition: opacity .6s; }
+          body:not(:hover) .tag.ok { opacity: 0; }
+          .dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+          .tag.bad .dot { background: #9ca3af; box-shadow: none; }
+        </style></head>
+        <body><img id="a" alt=""><div class="tag" id="tag"><span class="dot"></span><span id="txt">Screen {{N}} · live</span></div>
+        <script>
+          const img = document.getElementById('a'), tag = document.getElementById('tag'), txt = document.getElementById('txt');
+          const width = () => Math.min(1920, Math.max(640, Math.round(innerWidth * devicePixelRatio / 160) * 160));
+          async function next() {
+            try {
+              const r = await fetch('/api/monitors/{{N}}/capture?w=' + width() + '&t=' + Date.now(), { cache: 'no-store' });
+              if (r.status === 401) { location.href = '/'; return; }
+              if (!r.ok) throw new Error(r.status === 404 ? "That screen isn't connected" : "Can't reach SlideWall");
+              const url = URL.createObjectURL(await r.blob());
+              const pic = new Image(); pic.src = url; await pic.decode();
+              const old = img.src; img.src = url; if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+              tag.className = 'tag ok'; txt.textContent = 'Screen {{N}} · live';
+            } catch (e) { tag.className = 'tag bad'; txt.textContent = e.message || 'Reconnecting…'; }
+            setTimeout(next, document.hidden ? 5000 : 900);
+          }
+          next();
+        </script></body></html>
+        """;
 
     static IResult Error(string message, int status = 400) =>
         Results.Json(new { error = message }, statusCode: status);
