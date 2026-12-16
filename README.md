@@ -12,7 +12,7 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
   - in the room: **Ctrl+Alt+P** (press again to resume), or move the mouse and click **Pause the displays**, or use the tray icon
   - on the web page: pause for 30 min to 4 hours, until 7 AM tomorrow, or until resumed
   - a pause started in the room ends on its own after 2 hours (changeable under Settings), so nobody has to remember to turn the screens back on
-- **Watch it live** on each screen card opens that screen in a new browser tab and follows along about once a second.
+- **Watch it live** on each screen card opens that screen in a new browser tab. It mirrors the screen (same slide pictures, fades, scrolling message and peeks) rather than streaming screenshots, so it's smooth and light on the network.
 
 | After an upload, it asks where to show it | Each slideshow has a **Show on…** menu |
 |---|---|

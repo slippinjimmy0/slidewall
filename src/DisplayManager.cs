@@ -122,6 +122,28 @@ public sealed class DisplayManager
         return w?.CaptureJpeg(width);
     }, DispatcherPriority.Normal, System.Threading.CancellationToken.None, TimeSpan.FromSeconds(5));
 
+    /// <summary>What a screen is showing, for the live view in a browser tab (null if that screen doesn't exist).</summary>
+    public object? Mirror(int monitorNumber) => _ui.Invoke(() =>
+    {
+        var w = _windows.FirstOrDefault(x => x.Monitor.Number == monitorNumber);
+        if (w == null) return null;
+        string? file = w.IsVisible ? w.CurrentPath : null;
+        string? rel = file != null && File.Exists(file) ? Path.GetRelativePath(_store.DataDir, file) : null;
+        object? peek = null;
+        if (w.LastPeek is { } p && (DateTime.UtcNow - p.At).TotalSeconds < 4)
+            peek = new { id = p.At.Ticks, ago = (DateTime.UtcNow - p.At).TotalMilliseconds, edge = p.Edge, along = p.Along, size = p.Size };
+        return new
+        {
+            width = w.Monitor.Width,
+            height = w.Monitor.Height,
+            slide = rel == null ? null : rel.Replace('\\', '/') + "?v=" + File.GetLastWriteTimeUtc(file!).Ticks,
+            fade = w.LastFadeMs,
+            ticker = w.IsVisible ? w.TickerText : null,
+            tickerColors = w.TickerColors,
+            peek,
+        };
+    }, DispatcherPriority.Normal, System.Threading.CancellationToken.None, TimeSpan.FromSeconds(5));
+
     void QueueRefresh()
     {
         if (_refreshQueued) return;

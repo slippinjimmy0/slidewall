@@ -79,7 +79,7 @@ public static class WebServer
                 return;
             }
             // Slide images are keyed by version in the URL, so they can be cached; everything else is live.
-            ctx.Response.Headers.CacheControl = path.Contains("/thumbs/") || path.Contains("/slides/")
+            ctx.Response.Headers.CacheControl = path.Contains("/thumbs/") || path.Contains("/slides/") || path.Contains("/mirror-file/")
                 ? "private, max-age=86400" : "no-store";
             await next();
         });
@@ -510,7 +510,20 @@ public static class WebServer
             return jpg == null ? Results.NotFound() : Results.File(jpg, "image/jpeg");
         });
 
-        // A screen, live, in its own browser tab (follows along about once a second).
+        // What a screen is showing (slide, ticker, peek), so a browser tab can mirror it smoothly.
+        app.MapGet("/api/monitors/{number:int}/mirror", (int number) =>
+            displays.Mirror(number) is { } m ? Results.Ok(m) : Results.NotFound());
+        app.MapGet("/api/monitors/{number:int}/mirror-file/{**rel}", (int number, string rel) =>
+        {
+            var root = Path.GetFullPath(store.DataDir);
+            var full = Path.GetFullPath(Path.Combine(root, rel));
+            var ext = Path.GetExtension(full).ToLowerInvariant();
+            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || ext is not (".png" or ".jpg" or ".jpeg") || !File.Exists(full))
+                return Results.NotFound();
+            return Results.File(File.ReadAllBytes(full), ext == ".png" ? "image/png" : "image/jpeg");
+        });
+
+        // A screen, live, in its own browser tab: mirrors the same slide pictures, fades, scrolling message and peeks.
         app.MapGet("/watch/{number:int}", (int number) => Results.Content(WatchPage.Replace("{{N}}", number.ToString()), "text/html; charset=utf-8"));
 
         app.MapPost("/api/identify", () => { displays.Identify(); return Results.Ok(new { ok = true }); });
@@ -718,31 +731,104 @@ public static class WebServer
         <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Screen {{N}} live</title>
         <style>
-          html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font: 14px "Segoe UI", system-ui, sans-serif; }
-          img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-          .tag { position: fixed; left: 14px; top: 12px; color: #fff; background: rgba(0,0,0,.55); padding: 5px 11px; border-radius: 99px;
-            display: flex; gap: 7px; align-items: center; opacity: .85; transition: opacity .6s; }
+          html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
+          #stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); overflow: hidden; background: #000; container-type: size; }
+          #stage img.slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+          #band { position: absolute; left: 0; right: 0; bottom: 0; height: 7.5cqh; border-top: .37cqh solid #f59e0b; box-sizing: border-box; overflow: hidden; display: none; z-index: 5; }
+          #band span { position: absolute; left: 0; top: 50%; transform: translateY(-50%); white-space: nowrap; font-weight: 600; font-size: 3.75cqh; will-change: transform; }
+          #peek { position: absolute; display: none; z-index: 4; }
+          .tag { position: fixed; left: 14px; top: 12px; color: #fff; background: rgba(0,0,0,.55); padding: 5px 11px; border-radius: 99px; z-index: 9;
+            display: flex; gap: 7px; align-items: center; font-size: 14px; transition: opacity .6s; }
           body:not(:hover) .tag.ok { opacity: 0; }
           .dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 6px #ef4444; }
           .tag.bad .dot { background: #9ca3af; box-shadow: none; }
         </style></head>
-        <body><img id="a" alt=""><div class="tag" id="tag"><span class="dot"></span><span id="txt">Screen {{N}} · live</span></div>
+        <body>
+        <div id="stage"><img class="slide" alt=""><img class="slide" alt=""><img id="peek" alt=""><div id="band"><span></span></div></div>
+        <div class="tag" id="tag"><span class="dot"></span><span id="txt">Screen {{N}} · live</span></div>
         <script>
-          const img = document.getElementById('a'), tag = document.getElementById('tag'), txt = document.getElementById('txt');
-          const width = () => Math.min(1920, Math.max(640, Math.round(innerWidth * devicePixelRatio / 160) * 160));
-          async function next() {
-            try {
-              const r = await fetch('/api/monitors/{{N}}/capture?w=' + width() + '&t=' + Date.now(), { cache: 'no-store' });
-              if (r.status === 401) { location.href = '/'; return; }
-              if (!r.ok) throw new Error(r.status === 404 ? "That screen isn't connected" : "Can't reach SlideWall");
-              const url = URL.createObjectURL(await r.blob());
-              const pic = new Image(); pic.src = url; await pic.decode();
-              const old = img.src; img.src = url; if (old.startsWith('blob:')) URL.revokeObjectURL(old);
-              tag.className = 'tag ok'; txt.textContent = 'Screen {{N}} · live';
-            } catch (e) { tag.className = 'tag bad'; txt.textContent = e.message || 'Reconnecting…'; }
-            setTimeout(next, document.hidden ? 5000 : 900);
+          const N = {{N}}, stage = document.getElementById('stage'), band = document.getElementById('band'), bandText = band.querySelector('span');
+          const imgs = [...document.querySelectorAll('img.slide')], peekImg = document.getElementById('peek');
+          const tag = document.getElementById('tag'), txt = document.getElementById('txt');
+          let aspect = 16 / 9, slide = null, front = 0, ticker = null, tickerAnim = null, peekId = null;
+
+          function fit() {
+            const w = Math.min(innerWidth, innerHeight * aspect);
+            stage.style.width = w + 'px'; stage.style.height = w / aspect + 'px';
+            startTicker(true);
           }
-          next();
+          addEventListener('resize', fit);
+
+          async function showSlide(key, fade) {
+            if (!key) { imgs.forEach(i => { i.getAnimations().forEach(a => a.cancel()); i.style.opacity = 0; }); return; }
+            const pic = new Image(); pic.src = '/api/monitors/' + N + '/mirror-file/' + key;
+            try { await pic.decode(); } catch { return; }
+            if (key !== slide) return;                       // something newer arrived while loading
+            const incoming = imgs[1 - front], outgoing = imgs[front];
+            incoming.src = pic.src; incoming.style.zIndex = 1; outgoing.style.zIndex = 0; front = 1 - front;
+            incoming.getAnimations().forEach(a => a.cancel());
+            if (fade > 0) {
+              incoming.style.opacity = 0;
+              await incoming.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, fill: 'forwards' }).finished.catch(() => {});
+            }
+            incoming.getAnimations().forEach(a => a.cancel());
+            incoming.style.opacity = 1;
+            if (key === slide) outgoing.style.opacity = 0;
+          }
+
+          function startTicker(force) {
+            if (!ticker) { band.style.display = 'none'; tickerAnim?.cancel(); tickerAnim = null; return; }
+            band.style.display = 'block';
+            if (tickerAnim && !force) return;
+            tickerAnim?.cancel();
+            bandText.textContent = ticker;
+            const W = stage.clientWidth, tw = bandText.scrollWidth, speed = Math.max(60, W / 11);
+            tickerAnim = bandText.animate([{ transform: `translate(${W}px, -50%)` }, { transform: `translate(${-tw}px, -50%)` }],
+              { duration: (W + tw) / speed * 1000, iterations: Infinity });
+          }
+
+          // Same moves as the screen: out head-first with a little overshoot, a wobble, then back in (3.9 s).
+          function peek(p) {
+            const W = stage.clientWidth, H = stage.clientHeight;
+            peekImg.onload = () => {
+              const h = Math.max(24 * H / 1080, H * p.size), w = h * peekImg.naturalWidth / peekImg.naturalHeight;
+              const angle = { top: 180, left: 90, right: -90 }[p.edge] || 0, depth = h * .8, m = .12, along = m + p.along * (1 - 2 * m);
+              let cx, cy, dx = 0, dy = 0;
+              const bandH = ticker ? band.offsetHeight : 0;
+              if (p.edge === 'top') { cx = W * along; cy = -h / 2; dy = depth; }
+              else if (p.edge === 'left') { cx = -h / 2; cy = H * along; dx = depth; }
+              else if (p.edge === 'right') { cx = W + h / 2; cy = H * along; dx = -depth; }
+              else { cx = W * along; cy = H + h / 2; dy = -(depth + bandH); }
+              Object.assign(peekImg.style, { display: 'block', width: w + 'px', height: h + 'px', left: cx - w / 2 + 'px', top: cy - h / 2 + 'px' });
+              const at = (x, y, wob) => `translate(${x}px, ${y}px) rotate(${angle + wob}deg)`;
+              const k = [[0, 0, 0], [.7 / 3.9, 1, 0], [1 / 3.9, 1, 0], [1.25 / 3.9, 1, 6], [1.55 / 3.9, 1, -5], [1.85 / 3.9, 1, 4], [2.15 / 3.9, 1, -3], [2.45 / 3.9, 1, 0], [3.3 / 3.9, 1, 0], [1, 0, 0]];
+              const a = peekImg.animate(k.map(([offset, out, wob], i) => ({ offset, transform: at(dx * out, dy * out, wob),
+                easing: i === 0 ? 'cubic-bezier(.2,1.3,.5,1)' : i === 8 ? 'ease-in' : 'ease-in-out' })), { duration: 3900, fill: 'forwards' });
+              a.currentTime = Math.min(p.ago, 3800);
+              a.finished.then(() => { peekImg.style.display = 'none'; }).catch(() => {});
+            };
+            peekImg.src = '/easteregg/api/image?id=' + p.id;
+          }
+
+          async function poll() {
+            try {
+              const r = await fetch('/api/monitors/' + N + '/mirror', { cache: 'no-store' });
+              if (r.status === 401) { location.href = '/'; return; }
+              if (r.status === 404) throw new Error("That screen isn't connected");
+              if (!r.ok) throw new Error("Can't reach SlideWall");
+              const m = await r.json();
+              const a = m.width / m.height;
+              if (Math.abs(a - aspect) > .001) { aspect = a; fit(); }
+              const colors = m.tickerColors || [];
+              band.style.background = colors[0] || '#0c1628'; bandText.style.color = colors[1] || '#fff'; band.style.borderTopColor = colors[2] || '#f59e0b';
+              if (m.ticker !== ticker) { ticker = m.ticker; startTicker(true); }
+              if (m.slide !== slide) { slide = m.slide; showSlide(slide, m.fade); }
+              if (m.peek && m.peek.id !== peekId) { peekId = m.peek.id; peek(m.peek); }
+              tag.className = 'tag ok'; txt.textContent = 'Screen ' + N + ' · live';
+            } catch (e) { tag.className = 'tag bad'; txt.textContent = e.message || 'Reconnecting…'; }
+            setTimeout(poll, document.hidden ? 3000 : 350);
+          }
+          fit(); poll();
         </script></body></html>
         """;
 

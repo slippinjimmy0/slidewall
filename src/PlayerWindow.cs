@@ -31,6 +31,12 @@ public sealed class PlayerWindow : Window
 
     public MonitorInfo Monitor { get; private set; }
     public string? CurrentPath { get; private set; }
+    /// <summary>How long the latest slide change faded (for the live view in a browser tab).</summary>
+    public int LastFadeMs { get; private set; }
+    public string? TickerText => _ticker;
+    public string[] TickerColors { get; private set; } = { "#0c1628", "#ffffff", "#f59e0b" };
+    /// <summary>The latest peek: when it started (UTC), edge, position along it, size as a fraction of the height.</summary>
+    public (DateTime At, string Edge, double Along, double Size)? LastPeek { get; private set; }
     public bool Identifying => DateTime.UtcNow < _identifyUntilUtc;
 
     public PlayerWindow(MonitorInfo monitor, bool testMode, Action pauseRequested)
@@ -204,6 +210,7 @@ public sealed class PlayerWindow : Window
         var outgoing = _aOnTop ? _imgA : _imgB;
         bool fade = IsVisible && CurrentPath != null;
         CurrentPath = path;
+        LastFadeMs = fade ? fadeMs : 0;
         _aOnTop = !_aOnTop;
 
         incoming.Source = bmp;
@@ -225,6 +232,7 @@ public sealed class PlayerWindow : Window
     public void ClearSlide()
     {
         CurrentPath = null;
+        LastFadeMs = 0;
         _imgA.Source = null;
         _imgB.Source = null;
     }
@@ -272,6 +280,7 @@ public sealed class PlayerWindow : Window
         _peekImage.RenderTransform = new TransformGroup { Children = { new RotateTransform(angle), wiggle, move } };
         _peekImage.Visibility = Visibility.Visible;
         Peeking = true;
+        LastPeek = (DateTime.UtcNow, edge, along, sizeFraction);
 
         // Out (0.7 s, with a little overshoot), hold about 2.6 s with a small wobble, back in (0.6 s).
         var outAt = TimeSpan.Zero; var holdAt = TimeSpan.FromSeconds(0.7); var backAt = TimeSpan.FromSeconds(3.3); var end = TimeSpan.FromSeconds(3.9);
@@ -305,6 +314,7 @@ public sealed class PlayerWindow : Window
         string key = background + text + accent;
         if (key == _tickerColors) return;
         _tickerColors = key;
+        TickerColors = new[] { background, text, accent };
         try
         {
             var bg = (Color)ColorConverter.ConvertFromString(background);
