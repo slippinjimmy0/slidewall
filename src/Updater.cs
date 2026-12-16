@@ -136,9 +136,35 @@ public sealed class Updater
         string zipPath = Path.Combine(_workDir, assetName);
         string unpacked = Path.Combine(_workDir, versionText);
         Log.Info($"Downloading version {versionText}");
-        await using (var src = await http.GetStreamAsync(url))
-        await using (var dst = File.Create(zipPath))
-            await src.CopyToAsync(dst);
+        // A stalled download must not hold up updates until the next restart: give up if nothing arrives for
+        // 2 minutes or it takes longer than 45, and try again at the next check.
+        string? slow = null;
+        using (var dl = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+        {
+            dl.EnsureSuccessStatusCode();
+            await using var src = await dl.Content.ReadAsStreamAsync();
+            await using var dst = File.Create(zipPath);
+            var buf = new byte[81920];
+            var started = DateTime.UtcNow;
+            while (true)
+            {
+                int n;
+                using (var stall = new CancellationTokenSource(TimeSpan.FromMinutes(2)))
+                {
+                    try { n = await src.ReadAsync(buf, stall.Token); }
+                    catch (OperationCanceledException) { slow = "stopped arriving"; break; }
+                }
+                if (n == 0) break;
+                await dst.WriteAsync(buf.AsMemory(0, n));
+                if (DateTime.UtcNow - started > TimeSpan.FromMinutes(45)) { slow = "was too slow"; break; }
+            }
+        }
+        if (slow != null)
+        {
+            try { File.Delete(zipPath); } catch { }
+            Log.Info($"Download of version {versionText} {slow}");
+            return $"The download of version {versionText} {slow}. It will try again next time.";
+        }
 
         if (digest != null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
