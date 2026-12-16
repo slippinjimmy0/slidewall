@@ -1001,6 +1001,7 @@ function renderLive() {
       <p class="hint">Tick the sources to mix on the National news card. They take turns, newest first, so every ticked source gets on the card. The card fits about 6 headlines, so 3 to 6 sources work best.</p>
       <div class="live-cards">${live.newsSources.map(n => `<label><input type="checkbox" data-news-src="${n.key}" ${L.nationalSources.includes(n.key) ? 'checked' : ''}>
         <span>${esc(n.name)}<small>${esc(n.kind)}</small></span></label>`).join('')}</div>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveNewsSum" style="width:auto" ${L.newsSummaries !== false ? 'checked' : ''}> Show a short summary under each headline (national and local news)</label>
     </div>
 
     <div class="live-group">
@@ -1133,6 +1134,7 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
   if (t.id === 'liveIcons') { L.icons = t.value; return saveLive('Weather icons changed. The screen updates within a minute.'); }
   if (t.id === 'liveSky') { L.weatherBackgrounds = t.checked; return saveLive(); }
+  if (t.id === 'liveNewsSum') { L.newsSummaries = t.checked; return saveLive(t.checked ? 'Summaries on' : 'Headlines only'); }
   if (t.id === 'liveTakeover') { L.alertTakeover = t.checked; return saveLive(); }
   if (t.id === 'liveLeague') {
     const teamSel = $('#liveTeam'), add = $('#liveTeamAdd');

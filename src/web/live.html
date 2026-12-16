@@ -107,6 +107,11 @@
   .story:last-child { border-bottom: 0; }
   .story .h { font-size: 2.35vw; font-weight: 600; line-height: 1.22; }
   .story .w { font-size: 1.35vw; color: var(--muted); white-space: nowrap; }
+  .story .sum { grid-column: 1 / -1; margin-top: .5vh; font-size: 1.45vw; line-height: 1.35; color: var(--muted);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .news.withsum { gap: 0; justify-content: space-evenly; }
+  .news.withsum .story { padding: 1.1vh 0; }
+  .news.withsum .story .h { font-size: 1.95vw; }
 
   /* scores */
   .games { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--z, 1) * 1.6vw); align-content: center; }
@@ -707,9 +712,10 @@ function spark(x, big) {
 function newsCard(label, list) {
   if (!list?.length) return null;
   const sources = [...new Set(list.map(s => s.source))];
+  const sum = data.newsSummaries !== false && list.some(s => s.summary);
   return `<div class="card">${header(label, sources.length === 1 ? esc(sources[0]) + ' · ' + fmtTime(new Date()) : undefined)}
-    <div class="news grow">${list.slice(0, 6).map(s => `<div class="story"><div class="h">${esc(s.title)}</div>
-      <div class="w">${sources.length > 1 ? esc(s.source) + ' · ' : ''}${ago(s.published)}</div></div>`).join('')}</div></div>`;
+    <div class="news grow ${sum ? 'withsum' : ''}">${list.slice(0, sum ? 5 : 6).map(s => `<div class="story"><div class="h">${esc(s.title)}</div>
+      <div class="w">${sources.length > 1 ? esc(s.source) + ' · ' : ''}${ago(s.published)}</div>${sum && s.summary ? `<div class="sum">${esc(s.summary)}</div>` : ''}</div>`).join('')}</div></div>`;
 }
 
 // ---------- drawing ----------

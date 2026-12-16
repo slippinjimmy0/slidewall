@@ -494,10 +494,30 @@ public sealed class LiveData
         XNamespace atom = "http://www.w3.org/2005/Atom";
         var list = new List<Headline>();
         foreach (var item in doc.Descendants("item"))
-            list.Add(new Headline { Title = Clean(item.Element("title")?.Value), Source = source, Published = ParseDate(item.Element("pubDate")?.Value) });
+        {
+            var title = Clean(item.Element("title")?.Value);
+            list.Add(new Headline { Title = title, Summary = Summary(item.Element("description")?.Value, title), Source = source, Published = ParseDate(item.Element("pubDate")?.Value) });
+        }
         foreach (var entry in doc.Descendants(atom + "entry"))
-            list.Add(new Headline { Title = Clean(entry.Element(atom + "title")?.Value), Source = source, Published = ParseDate(entry.Element(atom + "updated")?.Value ?? entry.Element(atom + "published")?.Value) });
+        {
+            var title = Clean(entry.Element(atom + "title")?.Value);
+            list.Add(new Headline { Title = title, Summary = Summary((entry.Element(atom + "summary") ?? entry.Element(atom + "content"))?.Value, title), Source = source, Published = ParseDate(entry.Element(atom + "updated")?.Value ?? entry.Element(atom + "published")?.Value) });
+        }
         return list.Where(h => h.Title != "").Take(15).ToList();
+    }
+
+    /// <summary>The feed's short description of the story: plain text, about two sentences, and blank if it only repeats the headline.</summary>
+    static string Summary(string? raw, string title)
+    {
+        var s = Regex.Replace(Clean(raw), @"\s+", " ").Trim();
+        s = Regex.Replace(s, @"^[A-Z][A-Z .,']{2,40}(\([^)]{1,30}\))?\s*[-—–]+\s*", "");   // "OKLAHOMA CITY (KFOR) - "
+        s = Regex.Replace(s, @"\s*(Continue reading|Read more|The post .* appeared first on .*)\.?\s*(…|\.\.\.)?$", "", RegexOptions.IgnoreCase).Trim();
+        if (s.Length < 30 || s.StartsWith(title, StringComparison.OrdinalIgnoreCase) && s.Length < title.Length + 20) return "";
+        if (s.Length <= 260) return s;
+        // Long ones (some feeds send the whole article): cut at a sentence end, else a word, and add an ellipsis.
+        var cut = s[..260];
+        int dot = Math.Max(cut.LastIndexOf(". "), cut.LastIndexOf("? "));
+        return dot > 80 ? cut[..(dot + 1)] : cut[..cut.LastIndexOf(' ')].TrimEnd(',', ';', ':') + "…";
     }
 
     static string Clean(string? s) => System.Net.WebUtility.HtmlDecode(Regex.Replace(s ?? "", "<.*?>", "")).Trim();
@@ -669,6 +689,7 @@ public sealed class LiveData
                 lat = live.Lat,
                 lon = live.Lon,
                 weatherBackgrounds = live.WeatherBackgrounds,
+                newsSummaries = live.NewsSummaries,
                 icons = live.Icons,
                 font = live.Font,
                 mapPlaces = _mapPlaces,
@@ -835,6 +856,7 @@ public sealed class AlertInfo
 public sealed class Headline
 {
     public string Title { get; set; } = "";
+    public string Summary { get; set; } = "";
     public string Source { get; set; } = "";
     public DateTimeOffset? Published { get; set; }
 }

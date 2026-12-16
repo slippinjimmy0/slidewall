@@ -75,6 +75,7 @@ public sealed class LiveSettings
 
     /// <summary>Weather cards get a background that matches the sky (sunny, night, rain, snow...).</summary>
     public bool WeatherBackgrounds { get; set; } = true;
+    public bool NewsSummaries { get; set; } = true;
     /// <summary>Weather icon set: emoji (Windows' own), meteocons, fluent (3D) or flat.</summary>
     public string Icons { get; set; } = "emoji";
     /// <summary>Which national news sources to mix on the National news card (keys from NationalNews.All).</summary>

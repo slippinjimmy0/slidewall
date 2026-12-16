@@ -32,6 +32,8 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 - "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
 
+The news cards show a short summary under each headline (from the news source's own feed); untick it under National news for headlines only.
+
 Everything is set under **Live info screen** on the web page: zip code, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
 
 The cards are shown as a gallery of small live pictures. Tick a card on or off, move it earlier or later with ◀ ▶, and give any card its own time (radar for 20 seconds, say); the rest use the usual seconds per card. Every screen times itself from the PC's clock, so Live info and the PowerPoints change together whenever their times divide evenly (10 and 20, 15 and 30).
