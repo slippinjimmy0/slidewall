@@ -126,7 +126,8 @@ public sealed class LiveData
             await Try("this day in history", () => FetchHistory(DateTime.Today));
         }
 
-        string tickers = string.Join(",", live.Tickers);
+        // Fetch again right away when the symbols change or the Markets/Stocks cards are turned on.
+        string tickers = string.Join(",", live.Tickers) + "|" + live.IsOn("markets") + "|" + live.IsOn("stocks");
         if (tickers != _tickersKey) { _tickersKey = tickers; _marketsAt = default; }
         if ((live.IsOn("markets") || live.IsOn("stocks")) && now - _marketsAt > TimeSpan.FromMinutes(_marketOpen ? 5 : 60))
         {
