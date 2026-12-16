@@ -603,6 +603,15 @@ public static class WebServer
             return Results.File(bytes, "font/ttf");
         });
         app.MapGet("/live/data", () => Results.Json(liveData.Snapshot()));
+        app.MapGet("/live/logo", (HttpContext ctx) =>
+        {
+            var f = store.Snapshot().Live.LogoFile;
+            var path = f == "" ? "" : Path.Combine(store.DataDir, f);
+            if (path == "" || !File.Exists(path)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "public, max-age=86400";   // the file name changes with each upload
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            return Results.File(File.ReadAllBytes(path), ext switch { ".png" => "image/png", ".gif" => "image/gif", ".bmp" => "image/bmp", _ => "image/jpeg" });
+        });
 
         app.MapGet("/api/live", () =>
         {
@@ -611,6 +620,9 @@ public static class WebServer
             {
                 settings = s.Live,
                 cards = LiveCards.All.Select(c => new { key = c.Key, title = c.Title, description = c.Description, on = s.Live.IsOn(c.Key) }),
+                themes = Themes.All.Concat(s.Live.LogoPalette != null ? new[] { s.Live.LogoPalette } : Array.Empty<Palette>())
+                    .Select(p => new { key = p.Key, name = p.Name, light = p.Light, bg1 = p.Bg1, bg2 = p.Bg2, ink = p.Ink, accent = p.Accent }),
+                themeNow = Themes.KeyNow(s.Live, DateTime.UtcNow),
                 leagues = LiveLeagues.All.Select(l => new { path = l.Path, name = l.Name }),
                 newsSources = NationalNews.All.Select(n => new { key = n.Key, name = n.Name, kind = n.Kind }),
                 showingNow = displays.Live?.ActiveCards(s),
@@ -632,7 +644,16 @@ public static class WebServer
                 l.CardSeconds = (incoming.CardSeconds ?? new()).Where(kv => LiveCards.All.Any(c => c.Key == kv.Key) && kv.Value > 0)
                     .ToDictionary(kv => kv.Key, kv => Math.Clamp(kv.Value, 5, 300));
                 l.Font = LiveSettings.Fonts.Contains(incoming.Font) ? incoming.Font : "standard";
-                l.Theme = incoming.Theme is "navy" or "charcoal" or "light" or "forest" or "burgundy" ? incoming.Theme : "navy";
+                l.Theme = Themes.IsKnown(incoming.Theme ?? "", l) ? incoming.Theme! : "light";
+                l.NightTheme = incoming.NightTheme is { } nt && nt != "" && Themes.IsKnown(nt, l) ? nt : "";
+                l.Background = LiveSettings.Backgrounds.Contains(incoming.Background) ? incoming.Background : "glow";
+                l.TextSize = incoming.TextSize is "large" or "xlarge" ? incoming.TextSize : "normal";
+                l.ClockFace = incoming.ClockFace == "analog" ? "analog" : "digital";
+                l.Clock24 = incoming.Clock24;
+                l.LogoOnCards = incoming.LogoOnCards && l.LogoFile != "";
+                l.TickerStyle = incoming.TickerStyle is "accent" or "dark" or "light" ? incoming.TickerStyle : "theme";
+                l.TickerSize = incoming.TickerSize is "small" or "large" ? incoming.TickerSize : "normal";
+                l.TickerSpeed = incoming.TickerSpeed is "slow" or "fast" ? incoming.TickerSpeed : "normal";
                 l.Accent = System.Text.RegularExpressions.Regex.IsMatch(incoming.Accent ?? "", "^#[0-9a-fA-F]{6}$") ? incoming.Accent! : "";
                 l.Cards = incoming.Cards.Where(c => LiveCards.All.Any(x => x.Key == c.Key)).ToDictionary(c => c.Key, c => c.Value);
                 l.Teams = incoming.Teams.Where(t => LiveLeagues.IsKnown(t.League) && t.Id != "").Take(12).ToList();
@@ -655,8 +676,54 @@ public static class WebServer
                 l.NationalSources = (incoming.NationalSources ?? new()).Where(k => NationalNews.All.Any(n => n.Key == k)).Distinct().ToList();
                 l.Tickers = (incoming.Tickers ?? new()).Select(t => (t ?? "").Trim().ToUpperInvariant())
                     .Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[A-Z0-9.^=\-]{1,12}$")).Distinct().Take(12).ToList();
-                l.Icons = incoming.Icons is "meteocons" or "fluent" or "flat" ? incoming.Icons : "emoji";
+                l.Icons = incoming.Icons is "emoji" or "fluent" or "flat" ? incoming.Icons : "meteocons";
             });
+            liveData.Kick();
+            return Results.Ok(new { ok = true });
+        });
+
+        // ---------- company logo ----------
+        app.MapPost("/api/live/logo", async (HttpContext ctx) =>
+        {
+            var form = await ctx.Request.ReadFormAsync();
+            var file = form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0) return Error("Choose the logo picture.");
+            if (file.Length > 5 * 1024 * 1024) return Error("That picture is too big (5 MB at most).");
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (ext is not (".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp")) return Error("Use a PNG or JPG picture (PNG with a see-through background looks best).");
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+            (Palette? palette, double brightness) look;
+            try { look = Themes.FromLogo(ms.ToArray()); }
+            catch { return Error("That picture couldn't be read."); }
+            string name = $"logo-{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+            await File.WriteAllBytesAsync(Path.Combine(store.DataDir, name), ms.ToArray());
+            string old = "";
+            store.Update(s =>
+            {
+                old = s.Live.LogoFile;
+                s.Live.LogoFile = name;
+                s.Live.LogoBrightness = look.brightness;
+                s.Live.LogoPalette = look.palette;
+                if (look.palette == null && (s.Live.Theme == Themes.Logo)) s.Live.Theme = "light";
+                if (look.palette == null && (s.Live.NightTheme == Themes.Logo)) s.Live.NightTheme = "";
+            });
+            if (old != "" && old != name) try { File.Delete(Path.Combine(store.DataDir, old)); } catch { }
+            Log.Info("Company logo uploaded" + (look.palette == null ? " (black and white, so no logo theme)" : ""));
+            liveData.Kick();
+            return Results.Ok(new { ok = true, hasTheme = look.palette != null });
+        });
+        app.MapDelete("/api/live/logo", () =>
+        {
+            string old = "";
+            store.Update(s =>
+            {
+                old = s.Live.LogoFile;
+                s.Live.LogoFile = ""; s.Live.LogoOnCards = false; s.Live.LogoPalette = null;
+                if (s.Live.Theme == Themes.Logo) s.Live.Theme = "light";
+                if (s.Live.NightTheme == Themes.Logo) s.Live.NightTheme = "";
+            });
+            if (old != "") try { File.Delete(Path.Combine(store.DataDir, old)); } catch { }
             liveData.Kick();
             return Results.Ok(new { ok = true });
         });
@@ -711,8 +778,9 @@ public static class WebServer
                 using (var w = new StreamWriter(entry.Open())) w.Write(JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
                 foreach (var f in Directory.EnumerateFiles(store.DecksDir, "*", SearchOption.AllDirectories))
                     zip.CreateEntryFromFile(f, "decks/" + Path.GetRelativePath(store.DecksDir, f).Replace('\\', '/'), System.IO.Compression.CompressionLevel.Fastest);
-                if (s.Peek.Image != "" && File.Exists(Path.Combine(store.DataDir, s.Peek.Image)))
-                    zip.CreateEntryFromFile(Path.Combine(store.DataDir, s.Peek.Image), "extras/" + s.Peek.Image);
+                foreach (var extra in new[] { s.Peek.Image, s.Live.LogoFile })
+                    if (extra != "" && File.Exists(Path.Combine(store.DataDir, extra)))
+                        zip.CreateEntryFromFile(Path.Combine(store.DataDir, extra), "extras/" + extra);
             }
             Log.Info("Backup downloaded");
             var stream = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.DeleteOnClose);
@@ -831,7 +899,7 @@ public static class WebServer
         <style>
           html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
           #stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); overflow: hidden; background: #000; container-type: size; }
-          #stage img.slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+          #stage img.slide { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
           #band { position: absolute; left: 0; right: 0; bottom: 0; height: 7.5cqh; border-top: .37cqh solid #f59e0b; box-sizing: border-box; overflow: hidden; display: none; z-index: 5; }
           #band span { position: absolute; left: 0; top: 50%; transform: translateY(-50%); white-space: nowrap; font-weight: 600; font-size: 3.75cqh; will-change: transform; }
           #peek { position: absolute; display: none; z-index: 4; }
@@ -848,7 +916,7 @@ public static class WebServer
           const N = {{N}}, stage = document.getElementById('stage'), band = document.getElementById('band'), bandText = band.querySelector('span');
           const imgs = [...document.querySelectorAll('img.slide')], peekImg = document.getElementById('peek');
           const tag = document.getElementById('tag'), txt = document.getElementById('txt');
-          let aspect = 16 / 9, slide = null, front = 0, ticker = null, tickerAnim = null, peekId = null;
+          let aspect = 16 / 9, slide = null, front = 0, ticker = null, tickerAnim = null, peekId = null, bandShare = .075, crossSecs = 11;
 
           function fit() {
             const w = Math.min(innerWidth, innerHeight * aspect);
@@ -880,7 +948,8 @@ public static class WebServer
             if (tickerAnim && !force) return;
             tickerAnim?.cancel();
             bandText.textContent = ticker;
-            const W = stage.clientWidth, tw = bandText.scrollWidth, speed = Math.max(60, W / 11);
+            band.style.height = bandShare * 100 + 'cqh'; bandText.style.fontSize = bandShare * 50 + 'cqh';
+            const W = stage.clientWidth, tw = bandText.scrollWidth, speed = Math.max(60, W / crossSecs);
             tickerAnim = bandText.animate([{ transform: `translate(${W}px, -50%)` }, { transform: `translate(${-tw}px, -50%)` }],
               { duration: (W + tw) / speed * 1000, iterations: Infinity });
           }
@@ -919,7 +988,11 @@ public static class WebServer
               if (Math.abs(a - aspect) > .001) { aspect = a; fit(); }
               const colors = m.tickerColors || [];
               band.style.background = colors[0] || '#0c1628'; bandText.style.color = colors[1] || '#fff'; band.style.borderTopColor = colors[2] || '#f59e0b';
+              const look = (m.tickerBand || .075) + '/' + (m.tickerSecs || 11);
+              if (look !== bandShare + '/' + crossSecs) { bandShare = m.tickerBand || .075; crossSecs = m.tickerSecs || 11; startTicker(true); }
               if (m.ticker !== ticker) { ticker = m.ticker; startTicker(true); }
+              const h = m.slideRoom && m.ticker ? (100 - bandShare * 100) + '%' : '100%';
+              imgs.forEach(i => { if (i.style.height !== h) i.style.height = h; });
               if (m.slide !== slide) { slide = m.slide; showSlide(slide, m.fade); }
               if (m.peek && m.peek.id !== peekId) { peekId = m.peek.id; peek(m.peek); }
               tag.className = 'tag ok'; txt.textContent = 'Screen ' + N + ' · live';

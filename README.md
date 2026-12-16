@@ -36,7 +36,15 @@ The Radar card can be set to show only when there's rain, snow or a weather aler
 
 The news cards show a short summary under each headline (from the news source's own feed); untick it under National news for headlines only.
 
-Everything is set under **Live info screen** on the web page: zip code, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog, each with a sunrise and sunset version around those times. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
+Everything is set under **Live info screen** on the web page: zip code, teams, news feeds, and the look:
+
+- **Themes:** Light (the default), Sand, Sky, Mint, Navy, Charcoal, Midnight black, Slate teal, Ocean, Forest green, Burgundy, Plum and Espresso, plus an optional highlight color. Upload the company logo and there's also a theme made from the logo's colors.
+- **At night:** optionally switch to a dark theme between sunset and sunrise.
+- **Background:** soft glow, plain, gradient, dots, rings or aurora.
+- **Text size:** normal, large or extra large for the list cards (news, schedule, countdowns, celebrations, history, stocks, markets), which show fewer items when the text is bigger.
+- **Clock:** digital or an analog clock face; 12- or 24-hour times everywhere.
+- **Logo on the cards:** the company logo at the end of each card's title row, with a backing when it would blend into the theme.
+- **Scrolling message:** match the theme, highlight-color bar, black or white; small, normal or large; slow, normal or fast. On PowerPoint screens the slide is shrunk slightly so the message never covers part of it. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog, each with a sunrise and sunset version around those times. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
 
 The cards are shown as a gallery of small live pictures. Tick a card on or off, move it earlier or later with ◀ ▶, and give any card its own time (radar for 20 seconds, say); the rest use the usual seconds per card. Every screen times itself from the PC's clock, so Live info and the PowerPoints change together whenever their times divide evenly (10 and 20, 15 and 30).
 

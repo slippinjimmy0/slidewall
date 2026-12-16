@@ -9,15 +9,11 @@
     --tile: rgba(255,255,255,.07); --accent: #f5a524; --blue: #5fb3ff; --good: #4ade80;
     --soft: #d5deeb; --bad: #f87171; --chip: rgba(255,255,255,.15);
   }
-  /* Color themes (picked on the control page). Weather alerts keep their red/orange in every theme. */
-  [data-theme=charcoal] { --bg1: #111317; --bg2: #262a31; --muted: #a3aab5; --soft: #d6dae0; }
-  [data-theme=forest]   { --bg1: #0b1d15; --bg2: #18392a; --muted: #a7c0b3; --soft: #d5e5dc; --accent: #f2c14e; }
-  [data-theme=burgundy] { --bg1: #1f0a10; --bg2: #461523; --muted: #c9a9b2; --soft: #ecd8de; --accent: #f2c14e; }
-  [data-theme=light]    { --bg1: #e9eef5; --bg2: #ffffff; --ink: #14213d; --muted: #5b6b82; --soft: #33435c;
-    --line: rgba(20,33,61,.12); --tile: rgba(255,255,255,.85); --accent: #c2410c; --blue: #1d6fd6; --good: #15803d;
-    --bad: #dc2626; --chip: rgba(20,33,61,.1); }
-  [data-theme=light] .tile, [data-theme=light] .day, [data-theme=light] .game, [data-theme=light] .row,
-  [data-theme=light] .person, [data-theme=light] .cd { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
+  /* Color themes are sent by SlideWall (Themes.cs) and set as these variables; data-tone is light or dark.
+     Weather alerts keep their red/orange in every theme. */
+  :root { --pat: rgba(255,255,255,.05); }
+  [data-tone=light] .tile, [data-tone=light] .day, [data-tone=light] .game, [data-tone=light] .row,
+  [data-tone=light] .person, [data-tone=light] .cd { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* Font sets (built in, SIL Open Font License): --body for text, --display for titles and big numbers. */
   @font-face { font-family: "SW Inter"; src: url(fonts/Inter.ttf) format("truetype"); font-weight: 100 900; }
@@ -40,6 +36,30 @@
   }
   .card { position: absolute; inset: 0; padding: 4.2vh 4.2vw 9vh; display: flex; flex-direction: column;
     background: radial-gradient(120% 120% at 0% 0%, var(--bg2) 0%, var(--bg1) 60%); }
+  :where([data-bg=plain]) .card { background: var(--bg1); }
+  :where([data-bg=gradient]) .card { background: linear-gradient(165deg, var(--bg2) 0%, var(--bg1) 75%); }
+  :where([data-bg=dots]) .card { background: radial-gradient(circle, var(--pat) .14vw, transparent .17vw) 0 0 / 2.2vw 2.2vw,
+    radial-gradient(120% 120% at 0% 0%, var(--bg2) 0%, var(--bg1) 60%); }
+  :where([data-bg=rings]) .card { background: repeating-radial-gradient(circle at 100% 0%, transparent 0 2.4vw, var(--pat) 2.4vw calc(2.4vw + 2px)),
+    radial-gradient(120% 120% at 0% 0%, var(--bg2) 0%, var(--bg1) 60%); }
+  :where([data-bg=aurora]) .card { background:
+    radial-gradient(55% 60% at 12% 18%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(50% 55% at 88% 85%, color-mix(in srgb, var(--blue) 20%, transparent), transparent 70%),
+    radial-gradient(40% 45% at 70% 10%, color-mix(in srgb, var(--good) 12%, transparent), transparent 70%),
+    linear-gradient(165deg, var(--bg2), var(--bg1)); }
+  /* Text size: the list cards grow (and drop items that no longer fit). Clock, weather, scores and the rest are already big. */
+  [data-ts=large] :is([data-card=news],[data-card=localnews],[data-card=schedule],[data-card=countdowns],[data-card=celebrations],[data-card=history],[data-card=stocks],[data-card=markets]) .card > :not(.skyfx) { zoom: 1.12; }
+  [data-ts=xlarge] :is([data-card=news],[data-card=localnews],[data-card=schedule],[data-card=countdowns],[data-card=celebrations],[data-card=history],[data-card=stocks],[data-card=markets]) .card > :not(.skyfx) { zoom: 1.25; }
+  /* Company logo at the end of each card's title row */
+  .tr { display: flex; align-items: center; gap: 1.4vw; }
+  .hlogo { height: 4.2vh; max-width: 13vw; object-fit: contain; align-self: center; }
+  .hlogo.backing { background: #fff; padding: .5vh .6vw; border-radius: .6vw; height: 5.2vh; }
+  [data-tone=light] .hlogo.backing { background: #1d2330; }
+  .card > img.cornerlogo.hlogo { position: absolute; top: 4.2vh; right: 4.2vw; z-index: 2; }
+  /* Analog clock */
+  .clock .face { height: 56vh; width: 56vh; }
+  .clock.analog .date { margin-top: 3vh; }
+  .clock.analog .wx { margin-top: 2.5vh; }
   .top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 3.2vh; }
   .label { font-size: 1.35vw; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
   .meta { font-size: 1.35vw; color: var(--muted); font-weight: 500; }
@@ -141,8 +161,9 @@
   /* quote */
   .quote { justify-content: center; padding-left: 9vw; padding-right: 9vw; }
   .quote .mark { font-family: var(--quote); font-size: 16vw; line-height: .6; color: var(--accent); height: 9vw; }
-  .quote .q { font-family: var(--quote); font-size: 4.4vw; line-height: 1.25; font-weight: 400; }
+  .quote .q { font-family: var(--quote); font-size: 4.4vw; line-height: 1.25; font-weight: 400; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
   .quote .q.long { font-size: 3.5vw; }
+  .quote .q.vlong { font-size: 2.7vw; }
   .quote .a { font-size: 2.3vw; color: var(--muted); margin-top: 4vh; font-weight: 500; }
   .quote .a::before { content: "— "; }
 
@@ -235,7 +256,7 @@
   .event .yr { font-size: 4vw; font-weight: 700; color: var(--accent); line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
   .event .yr small { display: block; font-size: 1.1vw; color: var(--muted); font-weight: 600; margin-top: .9vh; letter-spacing: .04em; }
   .event .tx { font-size: 2.05vw; line-height: 1.35; font-weight: 500; }
-  [data-theme=light] .event { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
+  [data-tone=light] .event { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
 
   /* markets */
   .up { color: var(--good); } .down { color: var(--bad); }
@@ -245,7 +266,7 @@
   .idx .px { font-size: 4.6vw; font-weight: 600; letter-spacing: -.02em; margin-top: 1.2vh; font-variant-numeric: tabular-nums; }
   .idx .ch { font-size: 2vw; font-weight: 600; margin-top: .6vh; font-variant-numeric: tabular-nums; }
   .idx svg { width: 100%; flex: 1; min-height: 12vh; margin-top: 3vh; overflow: visible; }
-  [data-theme=light] .idx .tile, [data-theme=light] .stk { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
+  [data-tone=light] .idx .tile, [data-tone=light] .stk { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
   .stocks { display: grid; gap: calc(var(--z, 1) * 1.4vh) 2vw; align-content: center; }
   .stocks.cols2 { grid-template-columns: 1fr 1fr; }
   .stk { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; align-items: center; gap: 1.4vw;
@@ -382,8 +403,10 @@ function moonPhase(date = new Date()) {
 }
 
 // ---------- formatting ----------
-const fmtTime = d => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const fmtHour = d => new Date(d).toLocaleTimeString([], { hour: 'numeric' }).replace(' ', '').toLowerCase();
+const H24 = () => !!data?.clock24 || params.get('clock24') === '1';
+const fmtTime = d => new Date(d).toLocaleTimeString([], H24() ? { hour: '2-digit', minute: '2-digit', hour12: false } : { hour: 'numeric', minute: '2-digit' });
+const fmtHour = d => H24() ? String(new Date(d).getHours()).padStart(2, '0') + ':00'
+  : new Date(d).toLocaleTimeString([], { hour: 'numeric' }).replace(' ', '').toLowerCase();
 const dayName = d => new Date(d).toLocaleDateString([], { weekday: 'long' });
 const shortDate = d => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
 function ago(d) {
@@ -432,7 +455,7 @@ const PACKS = {
     'moon-last-quarter': 'wi-moon-alt-third-quarter', 'moon-waning-crescent': 'wi-moon-alt-waning-crescent-3',
   }, { ext: 'svg' }),
 };
-function iconPack() { const p = params.get('icons') || data?.icons || 'emoji'; return PACKS[p] ? p : 'emoji'; }
+function iconPack() { const p = params.get('icons') || data?.icons || 'meteocons'; return PACKS[p] ? p : 'meteocons'; }
 // An icon from the chosen set, or the emoji when the set is "emoji" (Windows' own).
 function icon(key, emoji) {
   const pack = iconPack(), file = PACKS[pack]?.[key];
@@ -487,9 +510,16 @@ function emojiFor(code, isDay = true) {
   return isDay ? '🌤️' : '🌙';
 }
 
+// The company logo (if turned on), with a backing when it would disappear into the theme (dark logo on a dark theme, light on light).
+function logoImg(cls = '') {
+  if (!data?.logo) return '';
+  const light = document.documentElement.dataset.tone === 'light', b = data.logoBrightness ?? .5;
+  const backing = (!light && b < .5) || (light && b > .7);
+  return `<img class="hlogo ${backing ? 'backing' : ''} ${cls}" src="${esc(data.logo)}" alt="">`;
+}
 function header(label, extra, labelIsHtml) {
   const place = data.place ? ' · ' + esc(data.place) : '';
-  return `<div class="top"><div class="label">${labelIsHtml ? label : esc(label)}</div><div class="meta">${extra ?? fmtTime(new Date()) + place}</div></div>`;
+  return `<div class="top"><div class="label">${labelIsHtml ? label : esc(label)}</div><div class="tr"><div class="meta">${extra ?? fmtTime(new Date()) + place}</div>${logoImg()}</div></div>`;
 }
 function logo(side) {
   return side.logo ? `<img src="${esc(side.logo)}" alt="">` : `<div class="logo-fallback">${esc(side.abbrev)}</div>`;
@@ -499,10 +529,12 @@ function logo(side) {
 const cards = {
   clock() {
     const now = new Date();
-    const [t, ampm] = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).split(' ');
+    const [t, ampm] = fmtTime(now).split(' ');
     const w = data.weather?.now;
     const wx = w ? `<div class="wx"><span class="emoji">${wxEmoji(w.icon, w.isDay)}</span><b>${w.temp}°</b><span class="tx">${esc(w.text)}${data.place ? ' in ' + esc(data.place.split(',')[0]) : ''}</span></div>` : '';
-    return `<div class="card clock ${sky()}"><div><span class="time">${esc(t)}</span><span class="ampm">${esc(ampm || '')}</span></div>
+    const analog = (params.get('face') || data.clockFace) === 'analog';
+    const face = analog ? clockFace(now) : `<div><span class="time">${esc(t)}</span><span class="ampm">${esc(ampm || '')}</span></div>`;
+    return `<div class="card clock ${analog ? 'analog' : ''} ${sky()}">${logoImg('cornerlogo')}${face}
       <div class="date">${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>${wx}</div>`;
   },
 
@@ -663,8 +695,8 @@ const cards = {
 
   quote() {
     const q = data.quote; if (!q) return null;
-    return `<div class="card quote"><div class="top" style="position:absolute;top:4.2vh;left:4.2vw;right:4.2vw"><div class="label">Quote of the day</div><div class="meta">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
-      <div class="mark">“</div><div class="q ${q.text.length > 110 ? 'long' : ''}">${esc(q.text)}</div>${q.author ? `<div class="a">${esc(q.author)}</div>` : ''}</div>`;
+    return `<div class="card quote"><div class="top" style="position:absolute;top:4.2vh;left:4.2vw;right:4.2vw"><div class="label">Quote of the day</div><div class="tr"><div class="meta">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>${logoImg()}</div></div>
+      <div class="mark">“</div><div class="q ${q.text.length > 220 ? 'vlong' : q.text.length > 110 ? 'long' : ''}">${esc(q.text)}</div>${q.author ? `<div class="a">${esc(q.author)}</div>` : ''}</div>`;
   },
 
   countdowns() {
@@ -753,6 +785,25 @@ function newsCard(label, list) {
       <div class="w">${sources.length > 1 ? esc(s.source) + ' · ' : ''}${ago(s.published)}</div>${sum && s.summary ? `<div class="sum">${esc(s.summary)}</div>` : ''}</div>`).join('')}</div></div>`;
 }
 
+// A clock face (drawn fresh every 20 seconds, so no second hand).
+function clockFace(now) {
+  const m = now.getMinutes() + now.getSeconds() / 60, h = now.getHours() % 12 + m / 60;
+  let ticks = '';
+  for (let i = 0; i < 60; i++) {
+    const big = i % 5 === 0, a = i * 6 * Math.PI / 180, r1 = big ? 80 : 85, r2 = 91;
+    ticks += `<line x1="${(100 + Math.sin(a) * r1).toFixed(1)}" y1="${(100 - Math.cos(a) * r1).toFixed(1)}" x2="${(100 + Math.sin(a) * r2).toFixed(1)}" y2="${(100 - Math.cos(a) * r2).toFixed(1)}"
+      stroke="${big ? 'var(--ink)' : 'var(--muted)'}" stroke-width="${big ? 3 : 1.2}" stroke-linecap="round" opacity="${big ? .9 : .55}"/>`;
+  }
+  const nums = [12, 3, 6, 9].map((n, i) => { const a = i * 90 * Math.PI / 180;
+    return `<text x="${(100 + Math.sin(a) * 66).toFixed(1)}" y="${(100 - Math.cos(a) * 66).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--display)">${n}</text>`; }).join('');
+  const hand = (deg, len, width, color, back = 12) =>
+    `<line x1="100" y1="${100 + back}" x2="100" y2="${100 - len}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" transform="rotate(${deg.toFixed(2)} 100 100)"/>`;
+  return `<svg class="face" viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="96" fill="var(--tile)" stroke="var(--line)" stroke-width="2"/>${ticks}${nums}
+    ${hand(h * 30, 46, 7, 'var(--ink)')}${hand(m * 6, 70, 4.5, 'var(--ink)', 14)}
+    <circle cx="100" cy="100" r="6" fill="var(--accent)"/><circle cx="100" cy="100" r="2.2" fill="var(--bg1)"/></svg>`;
+}
+
 // ---------- drawing ----------
 async function loadData() {
   const r = await fetch('/live/data', { cache: 'no-store' });
@@ -762,12 +813,17 @@ async function loadData() {
 }
 function applyTheme() {
   const q = new URLSearchParams(location.search);
-  const theme = q.get('theme') || data?.theme || 'navy';
-  const accent = q.get('accent') ? '#' + q.get('accent').replace('#', '') : data?.accent;
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.font = q.get('font') || data?.font || 'standard';
-  if (/^#[0-9a-f]{6}$/i.test(accent || '')) document.documentElement.style.setProperty('--accent', accent);
-  else document.documentElement.style.removeProperty('--accent');
+  const root = document.documentElement;
+  const theme = q.get('theme') || data?.theme || 'light';
+  const pal = data?.palettes?.[theme] || data?.palettes?.light;
+  root.dataset.theme = theme;
+  root.dataset.tone = pal?.light ? 'light' : 'dark';
+  if (pal) for (const [k, v] of Object.entries(pal.vars)) root.style.setProperty(k, v);
+  const accent = q.get('accent') ? '#' + q.get('accent').replace('#', '') : null;
+  if (/^#[0-9a-f]{6}$/i.test(accent || '')) root.style.setProperty('--accent', accent);
+  root.dataset.font = q.get('font') || data?.font || 'standard';
+  root.dataset.bg = q.get('bg') || data?.background || 'glow';
+  root.dataset.ts = q.get('ts') || data?.textSize || 'normal';
 }
 
 function waitForImages(timeoutMs) {
@@ -900,6 +956,7 @@ function draw(name) {
   let html = null;
   try { html = (cards[name] || cards.clock)(); } catch (e) { console.error(e); }
   $('#root').innerHTML = html || cards.clock();
+  $('#root').dataset.card = html ? name : 'clock';
   document.querySelectorAll('.card[class*=sky-]').forEach(c => {
     const kind = [...c.classList].find(k => k.startsWith('sky-') && k !== 'sky-dawn' && k !== 'sky-dusk');
     const phase = c.classList.contains('sky-dawn') ? 'dawn' : c.classList.contains('sky-dusk') ? 'dusk' : '';
@@ -910,9 +967,10 @@ function draw(name) {
     while (box.scrollHeight > box.clientHeight + 2 && box.children.length > 1) box.lastElementChild.remove();
   });
   // Swap broken logos for the team's initials.
-  document.querySelectorAll('img').forEach(img => img.addEventListener('error', () => {
+  document.querySelectorAll('img:not(.hlogo)').forEach(img => img.addEventListener('error', () => {
     const d = document.createElement('div'); d.className = 'logo-fallback'; img.replaceWith(d);
   }));
+  document.querySelectorAll('img.hlogo').forEach(img => img.addEventListener('error', () => img.remove()));
 }
 
 // Called by SlideWall's renderer; it waits for cardDone before taking the picture.

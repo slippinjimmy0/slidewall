@@ -140,6 +140,9 @@ public sealed class DisplayManager
             fade = w.LastFadeMs,
             ticker = w.IsVisible ? w.TickerText : null,
             tickerColors = w.TickerColors,
+            tickerBand = w.TickerBandShare,
+            slideRoom = w.SlideRoom,
+            tickerSecs = w.TickerCrossSeconds,
             peek,
         };
     }, DispatcherPriority.Normal, System.Threading.CancellationToken.None, TimeSpan.FromSeconds(5));
@@ -280,7 +283,7 @@ public sealed class DisplayManager
             }
         }
         string ticker = live.TickerOn ? live.TickerText.Trim() : "";
-        var (tickBg, tickInk, tickAccent) = LiveSettings.TickerColors(live);
+        var (tickBg, tickInk, tickAccent) = Themes.Ticker(live, now);
 
         foreach (var w in _windows)
         {
@@ -291,6 +294,7 @@ public sealed class DisplayManager
                 var deck = deckId == null || isLive ? null : state.Decks.FirstOrDefault(d => d.Id == deckId);
                 bool hasSlides = deck is { Version: > 0, SlideCount: > 0 };
                 w.SetTickerColors(tickBg, tickInk, tickAccent);
+                w.SetTickerLook(live.TickerBandShare, live.TickerCrossSeconds);
                 w.SetTickerFont(Fonts.Ticker(live.Font, _store.DataDir));
                 w.SetTicker(ticker != "" && (live.TickerEverywhere || isLive) ? ticker : null);
 
@@ -298,6 +302,8 @@ public sealed class DisplayManager
                 string? path = alertPath
                     ?? (isLive ? livePath ?? (w.CurrentPath != null && w.CurrentPath.StartsWith(Path.Combine(_store.DataDir, "live")) ? w.CurrentPath : null)
                     : hasSlides ? _store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1) : null);
+
+                w.SetSlideRoom(path != null && !path.StartsWith(Path.Combine(_store.DataDir, "live")));
 
                 if (w.Identifying)
                 {

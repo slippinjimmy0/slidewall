@@ -35,8 +35,31 @@ public sealed class LiveSettings
     /// <summary>How long a card stays on screen.</summary>
     public int SecondsFor(string card) =>
         Math.Clamp(CardSeconds.TryGetValue(card, out var s) && s > 0 ? s : SecondsPerCard, 5, 300);
-    /// <summary>Color theme for the cards: navy, charcoal, light, forest or burgundy.</summary>
-    public string Theme { get; set; } = "navy";
+    /// <summary>Color theme for the cards (a key from Themes.All, or "logo").</summary>
+    public string Theme { get; set; } = "light";
+    /// <summary>Theme to switch to between sunset and sunrise ("" = don't switch).</summary>
+    public string NightTheme { get; set; } = "";
+    /// <summary>Card background: glow, plain, gradient, dots, rings or aurora.</summary>
+    public string Background { get; set; } = "glow";
+    public static readonly string[] Backgrounds = { "glow", "plain", "gradient", "dots", "rings", "aurora" };
+    /// <summary>Text size on the cards: normal, large or xlarge.</summary>
+    public string TextSize { get; set; } = "normal";
+    /// <summary>Clock card: digital or analog face; times in 12 or 24 hours everywhere.</summary>
+    public string ClockFace { get; set; } = "digital";
+    public bool Clock24 { get; set; }
+    /// <summary>Company logo (a file in the data folder, uploaded on the control page) and whether it shows on the cards.</summary>
+    public string LogoFile { get; set; } = "";
+    public bool LogoOnCards { get; set; }
+    /// <summary>How bright the logo is overall (0 dark … 1 light), to give it a backing when it would disappear into the theme.</summary>
+    public double LogoBrightness { get; set; } = .5;
+    /// <summary>A dark theme made from the logo's colors (null if the logo has no real color).</summary>
+    public Palette? LogoPalette { get; set; }
+    /// <summary>Scrolling message look: theme, accent, dark or light; size small/normal/large; speed slow/normal/fast.</summary>
+    public string TickerStyle { get; set; } = "theme";
+    public string TickerSize { get; set; } = "normal";
+    public string TickerSpeed { get; set; } = "normal";
+    public double TickerBandShare => TickerSize switch { "small" => .062, "large" => .088, _ => .075 };
+    public double TickerCrossSeconds => TickerSpeed switch { "slow" => 15, "fast" => 8, _ => 11 };
     /// <summary>Optional accent color (#rrggbb) that overrides the theme's.</summary>
     public string Accent { get; set; } = "";
     /// <summary>Card key to on/off. Cards missing here use their default.</summary>
@@ -59,26 +82,13 @@ public sealed class LiveSettings
 
     /// <summary>During a weather warning for this area, show it on every screen (not just Live info screens).</summary>
     public bool AlertTakeover { get; set; } = true;
-    /// <summary>The scrolling message's colors for the theme (kept in step with live.html).</summary>
-    public static (string bg, string ink, string accent) TickerColors(LiveSettings l)
-    {
-        var (bg, ink, accent) = l.Theme switch
-        {
-            "charcoal" => ("#111317", "#f4f7fb", "#f5a524"),
-            "forest" => ("#0b1d15", "#f4f7fb", "#f2c14e"),
-            "burgundy" => ("#1f0a10", "#f4f7fb", "#f2c14e"),
-            "light" => ("#ffffff", "#14213d", "#c2410c"),
-            _ => ("#0c1628", "#f4f7fb", "#f59e0b"),
-        };
-        return (bg, ink, string.IsNullOrEmpty(l.Accent) ? accent : l.Accent);
-    }
 
     /// <summary>Weather cards get a background that matches the sky (sunny, night, rain, snow...).</summary>
     public bool WeatherBackgrounds { get; set; } = true;
     public bool NewsSummaries { get; set; } = true;
     public bool RadarOnlyWhenWeather { get; set; }
     /// <summary>Weather icon set: emoji (Windows' own), meteocons, fluent (3D) or flat.</summary>
-    public string Icons { get; set; } = "emoji";
+    public string Icons { get; set; } = "meteocons";
     /// <summary>Which national news sources to mix on the National news card (keys from NationalNews.All).</summary>
     public List<string> NationalSources { get; set; } = new() { "npr" };
     /// <summary>Stock symbols for the Stocks card, in order.</summary>

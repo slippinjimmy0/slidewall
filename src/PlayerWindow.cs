@@ -326,6 +326,33 @@ public sealed class PlayerWindow : Window
     }
     string? _tickerColors;
 
+    /// <summary>True when a PowerPoint slide is showing: it's shrunk to sit above the scrolling message instead of under it.
+    /// (Live info cards leave that space empty themselves.)</summary>
+    public bool SlideRoom { get; private set; }
+    public void SetSlideRoom(bool room)
+    {
+        if (room == SlideRoom) return;
+        SlideRoom = room;
+        ApplySlideRoom();
+    }
+    void ApplySlideRoom()
+    {
+        double bottom = SlideRoom && _tickerBand.Visibility == Visibility.Visible ? _tickerBand.Height : 0;
+        if (double.IsNaN(bottom)) bottom = 0;
+        _imgA.Margin = _imgB.Margin = new Thickness(0, 0, 0, bottom);
+    }
+
+    public double TickerBandShare { get; private set; } = .075;
+    public double TickerCrossSeconds { get; private set; } = 11;
+
+    /// <summary>Scrolling message size (share of the screen height) and speed (seconds to cross the screen).</summary>
+    public void SetTickerLook(double bandShare, double crossSeconds)
+    {
+        if (bandShare == TickerBandShare && crossSeconds == TickerCrossSeconds) return;
+        TickerBandShare = bandShare; TickerCrossSeconds = crossSeconds;
+        RestartTicker();
+    }
+
     public void SetTickerFont(FontFamily font)
     {
         if (_tickerText.FontFamily == font) return;
@@ -348,17 +375,19 @@ public sealed class PlayerWindow : Window
         if (string.IsNullOrEmpty(_ticker) || ActualHeight <= 0)
         {
             _tickerBand.Visibility = Visibility.Collapsed;
+            ApplySlideRoom();
             return;
         }
-        double band = Math.Round(ActualHeight * 0.075);
+        double band = Math.Round(ActualHeight * TickerBandShare);
         _tickerBand.Height = band;
         _tickerBand.Visibility = Visibility.Visible;
+        ApplySlideRoom();
         _tickerText.FontSize = band * 0.5;
         _tickerText.Text = _ticker;
         _tickerText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double textW = _tickerText.DesiredSize.Width, width = ActualWidth;
         Canvas.SetTop(_tickerText, (band - 4 - _tickerText.DesiredSize.Height) / 2);
-        double pxPerSecond = Math.Max(60, width / 11);   // crosses the screen in about 11 seconds
+        double pxPerSecond = Math.Max(60, width / TickerCrossSeconds);   // crosses the screen in 8, 11 or 15 seconds
         var anim = new DoubleAnimation(width, -textW, TimeSpan.FromSeconds((width + textW) / pxPerSecond))
         {
             RepeatBehavior = RepeatBehavior.Forever,

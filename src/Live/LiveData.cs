@@ -84,6 +84,11 @@ public sealed class LiveData
         var live = s.Live;
         var now = DateTime.UtcNow;
 
+        // Night theme: when sunset or sunrise switches it, the cards need drawing again.
+        var themeNow = Themes.KeyNow(live, now);
+        if (_themeNow != null && themeNow != _themeNow) { Log.Info($"Theme switched to {Themes.Get(live, themeNow).Name} for the {(Themes.IsNight(live, now) ? "night" : "day")}"); Changed(); }
+        _themeNow = themeNow;
+
         string loc = live.Lat is { } la && live.Lon is { } lo ? $"{la:0.####},{lo:0.####}" : "";
         if (loc != _locationKey)
         {
@@ -217,6 +222,8 @@ public sealed class LiveData
     /// Towns and cities around the radar map, biggest first, from the Census Bureau's public map service
     /// (urban areas; public domain, no account). The card picks which names fit without crowding.
     /// </summary>
+    string? _themeNow;
+
     // ---- is anything on the radar? ----
     DateTime _rainAt;
     double? _rainShare;      // share of the radar map with rain or snow on it right now
@@ -738,8 +745,16 @@ public sealed class LiveData
             {
                 version = Version,
                 place = live.Place,
-                theme = live.Theme,
+                theme = Themes.KeyNow(live, now),
                 accent = live.Accent,
+                palettes = Themes.All.Concat(live.LogoPalette != null ? new[] { live.LogoPalette } : Array.Empty<Palette>())
+                    .ToDictionary(p => p.Key, p => new { light = p.Light, vars = p.Vars(live.Accent) }),
+                background = live.Background,
+                textSize = live.TextSize,
+                clockFace = live.ClockFace,
+                clock24 = live.Clock24,
+                logo = live.LogoOnCards && live.LogoFile != "" ? "logo?f=" + Uri.EscapeDataString(live.LogoFile) : null,
+                logoBrightness = live.LogoBrightness,
                 hasLocation = live.Lat != null,
                 lat = live.Lat,
                 lon = live.Lon,

@@ -132,6 +132,13 @@
   .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; padding: 22px 0 30px; font-size: 13px; color: var(--muted); }
   .foot a { color: var(--muted); text-decoration: none; }
   .foot a:hover { color: var(--text); text-decoration: underline; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+  .sw { border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 5px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--text); font: inherit; }
+  .sw.on { outline: 2.5px solid #2563eb; outline-offset: 1px; }
+  .sw .p { height: 46px; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; pointer-events: none; }
+  .sw .p b { font-size: 17px; } .sw .p i { width: 22px; height: 6px; border-radius: 3px; }
+  .sw .nm { font-size: 12px; text-align: left; pointer-events: none; }
+  .logo-prev { height: 34px; max-width: 150px; object-fit: contain; background: repeating-conic-gradient(#e5e7eb 0 25%, #fff 0 50%) 0 0 / 12px 12px; border-radius: 5px; padding: 2px; }
   .ctile { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--card); display: flex; flex-direction: column; gap: 6px; }
   .ctile.off .thumb { opacity: .35; filter: grayscale(.8); }
   .ctile .thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #0b1220; }
@@ -954,19 +961,39 @@ function renderLive() {
     </div>
 
     <div class="live-group">
-      <h4>Colors</h4>
-      <div class="row">Theme <select id="liveTheme">${[['navy','Navy (default)'],['charcoal','Charcoal'],['forest','Forest green'],['burgundy','Burgundy'],['light','Light']]
-          .map(([v, n]) => `<option value="${v}" ${L.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        Highlight color <input type="color" id="liveAccent" value="${L.accent || '#f5a524'}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)">
-        ${L.accent ? '<button class="btn small" id="liveAccentReset">Use the theme\'s color</button>' : ''}
-        <a href="/live/?card=forecast" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
+      <h4>Colors and style</h4>
+      <div class="swatches">${live.themes.map(t => `<button class="sw ${L.theme === t.key ? 'on' : ''}" data-theme-pick="${t.key}" title="${esc(t.name)}">
+        <span class="p" style="background:linear-gradient(160deg, ${t.bg2}, ${t.bg1});color:${t.ink}"><b>Aa</b><i style="background:${L.accent || t.accent}"></i></span>
+        <span class="nm">${esc(t.name)}${t.key === 'light' ? ' (default)' : ''}</span></button>`).join('')}</div>
+      <div class="row">At night (sunset to sunrise) switch to
+        <select id="liveNight"><option value="">Don't switch</option>${live.themes.filter(t => !t.light).map(t => `<option value="${t.key}" ${L.nightTheme === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+        ${L.nightTheme && live.themeNow === L.nightTheme ? '<span class="hint">(showing the night theme now)</span>' : ''}</div>
+      <div class="row">Highlight color <input type="color" id="liveAccent" value="${L.accent || (live.themes.find(t => t.key === L.theme) || {}).accent || '#c2410c'}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)">
+        ${L.accent ? '<button class="btn small" id="liveAccentReset">Use the theme\'s color</button>' : '<span class="hint">(each theme has its own; pick one to use it with every theme)</span>'}</div>
+      <div class="row">Background <select id="liveBg">${[['glow','Soft glow (default)'],['plain','Plain'],['gradient','Gradient'],['dots','Dots'],['rings','Rings'],['aurora','Aurora']]
+          .map(([v, n]) => `<option value="${v}" ${(L.background || 'glow') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <a href="/live/?card=countdowns" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
       <div class="row">Font <select id="liveFont">${[['standard','Standard (default)'],['modern','Modern'],['friendly','Friendly'],['bold','Bold'],['classic','Classic']]
           .map(([v, n]) => `<option value="${v}" ${(L.font || 'standard') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        Text size <select id="liveTs">${[['normal','Normal (default)'],['large','Large'],['xlarge','Extra large']]
+          .map(([v, n]) => `<option value="${v}" ${(L.textSize || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <a href="/live/?card=news" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
+      <p class="hint" style="margin-top:-4px">Bigger text is easier to read from the back of the room; cards with lists show a few fewer items.</p>
+      <div class="row">Clock <select id="liveFace"><option value="digital">Digital</option><option value="analog" ${L.clockFace === 'analog' ? 'selected' : ''}>Analog (clock face)</option></select>
+        <select id="liveH24"><option value="0">12-hour (2:30 PM)</option><option value="1" ${L.clock24 ? 'selected' : ''}>24-hour (14:30)</option></select>
         <a href="/live/?card=clock" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
-      <div class="row">Weather icons <select id="liveIcons">${[['emoji','Windows emoji (default)'],['meteocons','Meteocons (modern)'],['fluent','3D'],['flat','Simple flat']]
-          .map(([v, n]) => `<option value="${v}" ${(L.icons || 'emoji') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <div class="row">Weather icons <select id="liveIcons">${[['meteocons','Meteocons (default)'],['emoji','Windows emoji'],['fluent','3D'],['flat','Simple flat']]
+          .map(([v, n]) => `<option value="${v}" ${(L.icons || 'meteocons') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <a href="/live/?card=weather" target="_blank" style="font-size:13px;color:var(--accent)">See how they look</a></div>
-      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveSky" style="width:auto" ${L.weatherBackgrounds ? 'checked' : ''}> Weather cards match the sky outside (sunny, night, rain, snow…)</label>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveSky" style="width:auto" ${L.weatherBackgrounds ? 'checked' : ''}> Weather cards match the sky outside (sunny, night, rain, snow, sunrise and sunset)</label>
+      <div class="row logo-row">Company logo
+        ${L.logoFile ? `<img src="/live/logo?f=${encodeURIComponent(L.logoFile)}" alt="" class="logo-prev">
+          <button class="btn small" id="liveLogoBtn">Replace…</button><button class="btn small" id="liveLogoDel">Remove</button>
+          <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveLogoOn" style="width:auto" ${L.logoOnCards ? 'checked' : ''}> Show it on the cards (top right)</label>`
+        : '<button class="btn small" id="liveLogoBtn">Upload the logo…</button><span class="hint">A PNG with a see-through background looks best.</span>'}
+        <input type="file" id="liveLogoFile" accept=".png,.jpg,.jpeg,.gif,.bmp" class="hidden"></div>
+      ${L.logoFile && !L.logoPalette ? '<p class="hint" style="margin-top:-4px">That logo is black and white, so there\'s no "From your logo" theme; the others all work with it.</p>' : ''}
+      ${L.logoPalette ? '<p class="hint" style="margin-top:-4px">"From your logo" is in the themes above, made from the logo\'s colors.</p>' : ''}
     </div>
 
     <div class="live-group">
@@ -1058,6 +1085,12 @@ function renderLive() {
         ${L.tickerOn ? '<button class="btn small" id="liveTickerOff">Stop showing it</button>' : ''}</div>
       <div class="row"><label style="cursor:pointer"><input type="radio" name="tickWhere" value="all" style="width:auto" ${L.tickerEverywhere ? 'checked' : ''}> On every screen</label>
         <label style="cursor:pointer"><input type="radio" name="tickWhere" value="live" style="width:auto" ${L.tickerEverywhere ? '' : 'checked'}> Only on Live info screens</label></div>
+      <div class="row">Look <select id="liveTickStyle">${[['theme','Match the theme (default)'],['accent','Highlight color bar'],['dark','Black'],['light','White']]
+          .map(([v, n]) => `<option value="${v}" ${(L.tickerStyle || 'theme') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        Size <select id="liveTickSize">${[['small','Small'],['normal','Normal (default)'],['large','Large']]
+          .map(([v, n]) => `<option value="${v}" ${(L.tickerSize || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        Speed <select id="liveTickSpeed">${[['slow','Slow'],['normal','Normal (default)'],['fast','Fast']]
+          .map(([v, n]) => `<option value="${v}" ${(L.tickerSpeed || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     </div>
 
     <div class="live-group">
@@ -1115,6 +1148,14 @@ $('#liveBody').addEventListener('click', async e => {
     if (!text) return toast('Type a message first.');
     L.tickerText = text; L.tickerOn = true; return saveLive('The message is on the screens');
   }
+  const pick = t.closest('[data-theme-pick]');
+  if (pick) { L.theme = pick.dataset.themePick; return saveLive('Theme changed. The screens update within a minute.'); }
+  if (t.id === 'liveLogoBtn') return $('#liveLogoFile').click();
+  if (t.id === 'liveLogoDel') {
+    if (!confirm('Remove the logo?')) return;
+    try { await api('DELETE', '/api/live/logo'); toast('Logo removed'); await loadLive(); refresh(); } catch (err) { toast(err.message); }
+    return;
+  }
   if (t.id === 'liveAccentReset') { L.accent = ''; return saveLive('Back to the theme\'s color'); }
   if (t.id === 'liveTickerOff') { L.tickerOn = false; return saveLive('Message taken off the screens'); }
 });
@@ -1122,6 +1163,22 @@ $('#liveBody').addEventListener('click', async e => {
 $('#liveBody').addEventListener('change', async e => {
   const t = e.target;
   const L = live?.settings; if (!L) return;
+  if (t.id === 'liveLogoFile') {
+    const f = t.files[0]; t.value = ''; if (!f) return;
+    const fd = new FormData(); fd.append('file', f);
+    try {
+      const r = await fetch('/api/live/logo', { method: 'POST', body: fd }); const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'The logo couldn\'t be uploaded.');
+      toast(d.hasTheme ? 'Logo saved. There\'s a new "From your logo" theme to try.' : 'Logo saved');
+      await loadLive(); refresh();
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  const simple = { liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
+    liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
+    liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };
+  if (simple[t.id]) { const [k, conv, msg] = simple[t.id]; L[k] = conv(t.value); return saveLive(msg); }
+  if (t.id === 'liveLogoOn') { L.logoOnCards = t.checked; return saveLive(t.checked ? 'Logo on the cards' : 'Logo off the cards'); }
   if (t.dataset.newsSrc) {
     const k = t.dataset.newsSrc;
     L.nationalSources = t.checked ? [...new Set([...L.nationalSources, k])] : L.nationalSources.filter(x => x !== k);
@@ -1143,7 +1200,6 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveBuiltIn') { L.builtInQuotes = t.checked; return saveLive(); }
   if (t.id === 'liveQuotes') { L.myQuotes = t.value.split('\n').map(x => x.trim()).filter(Boolean); return saveLive('Quotes saved'); }
   if (t.name === 'tickWhere') { L.tickerEverywhere = t.value === 'all'; return saveLive(); }
-  if (t.id === 'liveTheme') { L.theme = t.value; return saveLive('Theme changed. The screen updates within a minute.'); }
   if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
   if (t.id === 'liveIcons') { L.icons = t.value; return saveLive('Weather icons changed. The screen updates within a minute.'); }
   if (t.id === 'liveRadarWx') { L.radarOnlyWhenWeather = t.checked; return saveLive(t.checked ? 'Radar shows only when there\'s weather on the map' : 'Radar always shows', true); }
