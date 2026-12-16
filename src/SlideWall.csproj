@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SlideWall</AssemblyName>
     <RootNamespace>SlideWall</RootNamespace>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <Product>SlideWall</Product>
     <Company>Prime 19 Technologies</Company>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -21,6 +21,11 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="web\index.html" LogicalName="index.html" />
+    <EmbeddedResource Include="web\live.html" LogicalName="live.html" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
   </ItemGroup>
 
 </Project>

@@ -49,7 +49,8 @@ public static class Program
             CrashCheck.MarkCleanExit();
         };
 
-        var displays = new DisplayManager(store, testMode, port);
+        var liveData = new LiveData(store);
+        var displays = new DisplayManager(store, testMode, port, liveData);
         var converter = new Converter(store, () =>
         {
             // Export slides at the widest monitor's resolution (1280–3840 px).
@@ -63,8 +64,9 @@ public static class Program
         {
             displays.Start();
             converter.ResumePending();
-            WebServer.Start(store, displays, converter, updater, port, () => Restart(args));
+            WebServer.Start(store, displays, converter, updater, liveData, port, () => Restart(args));
             updater.Start();
+            liveData.Start();
             StartWatchdog(displays);
         };
         app.Run();

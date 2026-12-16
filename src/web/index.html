@@ -120,6 +120,26 @@
   .ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .empty { color: var(--muted); text-align: center; padding: 26px 0 10px; }
 
+  /* live info */
+  .live-intro { color: var(--muted); font-size: 13px; margin: 0; }
+  .live-group { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .live-group h4 { margin: 0; font-size: 14px; }
+  .live-group .hint { color: var(--muted); font-size: 13px; margin: 0; }
+  .live-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; }
+  .live-cards label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 14px; }
+  .live-cards label input { margin-top: 3px; width: auto; }
+  .live-cards small { display: block; color: var(--muted); font-size: 12px; }
+  .live-cards a { font-size: 12px; color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; background: var(--bg); }
+  .chip img { width: 20px; height: 20px; object-fit: contain; }
+  .chip button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 4px; line-height: 1; }
+  .chip button:hover { color: var(--bad); }
+  .live-group input[type=text], .live-group input[type=url], .live-group input[type=date], .live-group input:not([type]) {
+    padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); }
+  .live-group select { width: auto; max-width: 100%; }
+  .live-group textarea { width: 100%; min-height: 80px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; resize: vertical; }
+  .live-problem { background: var(--bad-soft); color: var(--bad); border-radius: 8px; padding: 10px 12px; font-weight: 600; }
   details { border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
   details:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
   summary { cursor: pointer; font-weight: 600; }
@@ -241,6 +261,13 @@
     </div>
     <div class="progress" id="progress"><div></div></div>
     <div class="decks" id="decks"></div>
+  </section>
+
+  <section>
+    <details id="liveDetails">
+      <summary>Live info screen: weather, news, sports scores and more</summary>
+      <div class="body" id="liveBody">Loading…</div>
+    </details>
   </section>
 
   <section>
@@ -470,7 +497,8 @@ async function refresh() {
 function deckOptions(selected, noneLabel) {
   const ready = state.decks.filter(d => d.version > 0);
   return `<option value="">${esc(noneLabel)}</option>` + ready.map(d =>
-    `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
+    `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+    `<option value="live" ${selected === 'live' ? 'selected' : ''}>Live info (weather, news, scores…)</option>`;
 }
 
 function render() {
@@ -500,7 +528,9 @@ function render() {
     mons.innerHTML = s.monitors.length ? s.monitors.map(m => {
       const deck = s.decks.find(d => d.id === m.deckId);
       let screen;
-      if (!deck) screen = `<span class="off">Off</span>`;
+      if (m.live) screen = `<img src="${m.thumb}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'off',textContent:'Getting Live info ready…'}))">` +
+        (s.paused ? `<div class="over">Paused</div>` : `<span class="tag">Live info · ${esc(LIVE_TITLES[m.liveCard] || '')}</span>`);
+      else if (!deck) screen = `<span class="off">Off</span>`;
       else if (!m.thumb) screen = `<span class="off">Preparing slides…</span>`;
       else screen = `<img src="${m.thumb}" alt="">` +
         (s.paused ? `<div class="over">Paused</div>` : `<span class="tag">Slide ${m.slide} of ${m.slideCount}</span>`);
@@ -508,9 +538,9 @@ function render() {
         <div class="mon-head">
           <input value="${esc(m.name)}" placeholder="${esc(m.defaultName)}" title="Click to rename this screen" data-mon-name="${m.number}" maxlength="40">
           <span class="num" title="The number shown on the screen by 'Which screen is which?'">#${m.number}</span></div>
-        <div class="screen ${s.paused && deck ? 'dim' : ''}">${screen}</div>
+        <div class="screen ${s.paused && (deck || m.live) ? 'dim' : ''}">${screen}</div>
         <select data-mon="${m.number}">${deckOptions(m.deckId, 'Nothing (screen off)')}</select>
-        <div class="mon-foot">${deck ? `${deck.seconds} seconds per slide · ` : ''}<a href="/api/monitors/${m.number}/capture" target="_blank" title="See exactly what this screen is showing right now" style="color:inherit">See what's on it right now</a></div>
+        <div class="mon-foot">${deck ? `${deck.seconds} seconds per slide · ` : m.live ? `${s.live.seconds} seconds per card · ` : ''}<a href="/api/monitors/${m.number}/capture" target="_blank" title="See exactly what this screen is showing right now" style="color:inherit">See what's on it right now</a></div>
       </div>`;
     }).join('') : '<div class="empty">No monitors detected on the display PC.</div>';
   }
@@ -519,6 +549,7 @@ function render() {
     const cur = allSel.value;
     allSel.innerHTML = `<option value="" disabled ${cur ? '' : 'selected'}>Choose a slideshow…</option>` +
       s.decks.filter(d => d.version > 0).map(d => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+      `<option value="live" ${cur === 'live' ? 'selected' : ''}>Live info (weather, news, scores…)</option>` +
       `<option value="__off" ${cur === '__off' ? 'selected' : ''}>Nothing (all screens off)</option>`;
   }
 
@@ -794,6 +825,185 @@ $('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/
 $('#logDetails').addEventListener('toggle', async e => {
   if (!e.target.open) return;
   try { $('#log').textContent = (await api('GET', '/api/log')).join('\n') || 'Nothing yet.'; } catch (err) { $('#log').textContent = err.message; }
+});
+
+// ---------- live info ----------
+const LIVE_TITLES = { clock: 'Clock', weather: 'Weather now', forecast: '7-day forecast', alerts: 'Weather alert', news: 'National news',
+  localnews: 'Local news', scores: 'Scores', schedule: 'Coming up', quote: 'Quote of the day', countdowns: 'Countdowns', celebrations: 'Birthdays & anniversaries' };
+let live = null;          // { settings, cards, leagues, showingNow, problem }
+let teamList = [];        // teams of the league picked in the team picker
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+async function loadLive() {
+  live = await api('GET', '/api/live');
+  renderLive();
+}
+async function saveLive(msg = 'Saved') {
+  try { await api('PUT', '/api/live', live.settings); toast(msg); await loadLive(); refresh(); }
+  catch (err) { toast(err.message); }
+}
+
+function renderLive() {
+  const L = live.settings;
+  const on = k => (L.cards[k] ?? live.cards.find(c => c.key === k).on);
+  const usedBy = state ? state.monitors.filter(m => m.live).map(screenName) : [];
+  $('#liveBody').innerHTML = `
+    <p class="live-intro">Pick <b>Live info</b> in a screen's dropdown at the top of this page to show these cards on it. They take turns, like slides, and anything with nothing to show is skipped.
+      ${usedBy.length ? `Showing now on: <b>${esc(usedBy.join(', '))}</b>.` : 'No screen is showing it yet.'}</p>
+    ${live.problem ? `<div class="live-problem">${esc(live.problem)}</div>` : ''}
+
+    <div class="live-group">
+      <h4>Where</h4>
+      <div class="row">Zip code <input id="liveZip" value="${esc(L.zip)}" maxlength="5" inputmode="numeric" style="width:90px">
+        <button class="btn small" id="liveZipBtn">Save</button>
+        <span class="hint">${L.place ? 'Weather for <b>' + esc(L.place) + '</b>' : 'Needed for the weather cards.'}</span></div>
+    </div>
+
+    <div class="live-group">
+      <h4>Colors</h4>
+      <div class="row">Theme <select id="liveTheme">${[['navy','Navy (default)'],['charcoal','Charcoal'],['forest','Forest green'],['burgundy','Burgundy'],['light','Light']]
+          .map(([v, n]) => `<option value="${v}" ${L.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        Highlight color <input type="color" id="liveAccent" value="${L.accent || '#f5a524'}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)">
+        ${L.accent ? '<button class="btn small" id="liveAccentReset">Use the theme\'s color</button>' : ''}
+        <a href="/live/?card=forecast" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
+    </div>
+
+    <div class="live-group">
+      <h4>Cards to show</h4>
+      <div class="row">Show each card for <input type="number" id="liveSecs" min="5" max="300" value="${L.secondsPerCard}"> seconds</div>
+      <div class="live-cards">${live.cards.map(c => `<label><input type="checkbox" data-live-card="${c.key}" ${on(c.key) ? 'checked' : ''}>
+        <span>${esc(c.title)} <a href="/live/?card=${c.key}" target="_blank" onclick="event.stopPropagation()">preview</a><small>${esc(c.description)}</small></span></label>`).join('')}</div>
+    </div>
+
+    <div class="live-group">
+      <h4>Your teams <span class="hint" style="font-weight:400">(for Scores and Coming up)</span></h4>
+      <div class="chips">${L.teams.length ? L.teams.map((t, i) => `<span class="chip">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.name)}
+        <button title="Remove" data-live-del="teams" data-i="${i}">×</button></span>`).join('') : '<span class="hint">No teams yet.</span>'}</div>
+      <div class="row">
+        <select id="liveLeague"><option value="">Choose a league…</option>${live.leagues.map(l => `<option value="${l.path}">${esc(l.name)}</option>`).join('')}</select>
+        <select id="liveTeam" disabled><option>Then a team…</option></select>
+        <button class="btn small" id="liveTeamAdd" disabled>Add team</button>
+      </div>
+    </div>
+
+    <div class="live-group">
+      <h4>Local news</h4>
+      <p class="hint">National headlines come from NPR. For local headlines, add a news site's RSS feed address (most local TV and newspaper sites have one).</p>
+      <div class="chips">${L.localNews.map((f, i) => `<span class="chip" title="${esc(f.url)}">${esc(f.name)}<button title="Remove" data-live-del="localNews" data-i="${i}">×</button></span>`).join('')}</div>
+      <div class="row"><input id="liveFeedName" placeholder="Name (e.g. Channel 5)" style="width:170px"><input type="url" id="liveFeedUrl" placeholder="Feed address (https://…)" style="flex:1;min-width:220px">
+        <button class="btn small" id="liveFeedAdd">Add</button></div>
+    </div>
+
+    <div class="live-group">
+      <h4>Quote of the day</h4>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveBuiltIn" style="width:auto" ${L.builtInQuotes ? 'checked' : ''}> Use the built-in quotes</label>
+      <p class="hint">Your own quotes, one per line. Put the author after a dash: <i>Quality is everyone's job — W. Edwards Deming</i></p>
+      <textarea id="liveQuotes" placeholder="One quote per line">${esc(L.myQuotes.join('\n'))}</textarea>
+    </div>
+
+    <div class="live-group">
+      <h4>Countdowns ${on('countdowns') ? '' : '<span class="hint" style="font-weight:400">(turn on the Countdowns card above to show these)</span>'}</h4>
+      <div class="chips">${L.countdowns.map((c, i) => `<span class="chip">${esc(c.title)} · ${esc(c.date)}<button title="Remove" data-live-del="countdowns" data-i="${i}">×</button></span>`).join('')}</div>
+      <div class="row"><input id="liveCdTitle" placeholder="What (e.g. Holiday party)" style="width:220px"><input type="date" id="liveCdDate">
+        <button class="btn small" id="liveCdAdd">Add</button></div>
+    </div>
+
+    <div class="live-group">
+      <h4>Birthdays &amp; work anniversaries ${on('celebrations') ? '' : '<span class="hint" style="font-weight:400">(turn on that card above to show these)</span>'}</h4>
+      <p class="hint">Each one shows during the week before it. Only the month and day are shown; for anniversaries the year counts the years.</p>
+      <div class="chips">${L.celebrations.map((c, i) => `<span class="chip">${c.kind === 'birthday' ? '🎂' : '🎉'} ${esc(c.name)} · ${MONTHS[c.month - 1]} ${c.day}${c.year && c.kind === 'anniversary' ? ', ' + c.year : ''}
+        <button title="Remove" data-live-del="celebrations" data-i="${i}">×</button></span>`).join('')}</div>
+      <div class="row"><input id="liveCeName" placeholder="Name" style="width:180px">
+        <select id="liveCeKind"><option value="birthday">Birthday</option><option value="anniversary">Work anniversary</option></select>
+        <input type="date" id="liveCeDate" title="For birthdays any year is fine; only the month and day are used.">
+        <button class="btn small" id="liveCeAdd">Add</button></div>
+    </div>
+
+    <div class="live-group">
+      <h4>Scrolling message</h4>
+      <p class="hint">A line of text that scrolls along the bottom of the screens, like "Inventory due Friday".</p>
+      <div class="row"><input id="liveTicker" value="${esc(L.tickerText)}" maxlength="300" placeholder="Message" style="flex:1;min-width:260px">
+        <button class="btn small" id="liveTickerSave">${L.tickerOn ? 'Update' : 'Show it'}</button>
+        ${L.tickerOn ? '<button class="btn small" id="liveTickerOff">Stop showing it</button>' : ''}</div>
+      <div class="row"><label style="cursor:pointer"><input type="radio" name="tickWhere" value="all" style="width:auto" ${L.tickerEverywhere ? 'checked' : ''}> On every screen</label>
+        <label style="cursor:pointer"><input type="radio" name="tickWhere" value="live" style="width:auto" ${L.tickerEverywhere ? '' : 'checked'}> Only on Live info screens</label></div>
+    </div>
+
+    <div class="live-group">
+      <h4>Severe weather</h4>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveTakeover" style="width:auto" ${L.alertTakeover ? 'checked' : ''}>
+        During a tornado, severe thunderstorm or flash flood warning for ${L.place ? esc(L.place) : 'your zip code'}, show the warning on every screen until it ends</label>
+    </div>`;
+}
+
+$('#liveDetails').addEventListener('toggle', e => { if (e.target.open && !live) loadLive().catch(err => { $('#liveBody').textContent = err.message; }); });
+
+$('#liveBody').addEventListener('click', async e => {
+  const t = e.target;
+  const L = live?.settings; if (!L) return;
+  if (t.dataset.liveDel) { L[t.dataset.liveDel].splice(Number(t.dataset.i), 1); return saveLive('Removed'); }
+  if (t.id === 'liveZipBtn') {
+    try { const r = await api('POST', '/api/live/zip', { zip: $('#liveZip').value.trim() }); toast(r.place ? 'Weather for ' + r.place : 'Zip code cleared'); await loadLive(); }
+    catch (err) { toast(err.message); }
+  }
+  if (t.id === 'liveTeamAdd') {
+    const team = teamList.find(x => x.id === $('#liveTeam').value);
+    if (!team) return toast('Choose a team first.');
+    if (L.teams.some(x => x.id === team.id && x.league === team.league)) return toast('That team is already on the list.');
+    L.teams.push(team); return saveLive(team.name + ' added');
+  }
+  if (t.id === 'liveFeedAdd') {
+    const url = $('#liveFeedUrl').value.trim();
+    if (!/^https?:\/\//i.test(url)) return toast('Paste the full feed address, starting with https://');
+    L.localNews.push({ name: $('#liveFeedName').value.trim(), url }); return saveLive('News feed added');
+  }
+  if (t.id === 'liveCdAdd') {
+    const title = $('#liveCdTitle').value.trim(), date = $('#liveCdDate').value;
+    if (!title || !date) return toast('Type what it is and pick the date.');
+    L.countdowns.push({ title, date }); return saveLive('Countdown added');
+  }
+  if (t.id === 'liveCeAdd') {
+    const name = $('#liveCeName').value.trim(), date = $('#liveCeDate').value, kind = $('#liveCeKind').value;
+    if (!name || !date) return toast('Type the name and pick the date.');
+    const [y, m, d] = date.split('-').map(Number);
+    L.celebrations.push({ name, kind, month: m, day: d, year: kind === 'anniversary' ? y : null }); return saveLive('Added');
+  }
+  if (t.id === 'liveTickerSave') {
+    const text = $('#liveTicker').value.trim();
+    if (!text) return toast('Type a message first.');
+    L.tickerText = text; L.tickerOn = true; return saveLive('The message is on the screens');
+  }
+  if (t.id === 'liveAccentReset') { L.accent = ''; return saveLive('Back to the theme\'s color'); }
+  if (t.id === 'liveTickerOff') { L.tickerOn = false; return saveLive('Message taken off the screens'); }
+});
+
+$('#liveBody').addEventListener('change', async e => {
+  const t = e.target;
+  const L = live?.settings; if (!L) return;
+  if (t.dataset.liveCard) { L.cards[t.dataset.liveCard] = t.checked; return saveLive(); }
+  if (t.id === 'liveSecs') { L.secondsPerCard = Math.max(5, Math.min(300, Number(t.value) || 12)); return saveLive(); }
+  if (t.id === 'liveBuiltIn') { L.builtInQuotes = t.checked; return saveLive(); }
+  if (t.id === 'liveQuotes') { L.myQuotes = t.value.split('\n').map(x => x.trim()).filter(Boolean); return saveLive('Quotes saved'); }
+  if (t.name === 'tickWhere') { L.tickerEverywhere = t.value === 'all'; return saveLive(); }
+  if (t.id === 'liveTheme') { L.theme = t.value; return saveLive('Theme changed. The screen updates within a minute.'); }
+  if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
+  if (t.id === 'liveTakeover') { L.alertTakeover = t.checked; return saveLive(); }
+  if (t.id === 'liveLeague') {
+    const teamSel = $('#liveTeam'), add = $('#liveTeamAdd');
+    teamSel.disabled = add.disabled = true;
+    if (!t.value) { teamSel.innerHTML = '<option>Then a team…</option>'; return; }
+    teamSel.innerHTML = '<option>Loading teams…</option>';
+    try {
+      teamList = await api('GET', '/api/live/teams?league=' + encodeURIComponent(t.value));
+      teamSel.innerHTML = teamList.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+      teamSel.disabled = add.disabled = false;
+    } catch (err) { teamSel.innerHTML = '<option>Couldn\'t load teams</option>'; toast(err.message); }
+  }
+});
+$('#liveBody').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return;
+  const btn = { liveZip: 'liveZipBtn', liveTicker: 'liveTickerSave', liveFeedUrl: 'liveFeedAdd', liveCdTitle: 'liveCdAdd', liveCeName: 'liveCeAdd' }[e.target.id];
+  if (btn) { e.preventDefault(); $('#' + btn).click(); }
 });
 
 boot().catch(() => showLogin(false));

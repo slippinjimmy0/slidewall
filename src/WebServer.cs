@@ -27,13 +27,13 @@ public static class WebServer
     static readonly object LoginGate = new();
     static readonly Dictionary<string, (int Count, DateTime LockedUntilUtc)> WrongPasswords = new();
 
-    public static void Start(Store store, DisplayManager displays, Converter converter, Updater updater, int port, Action restart)
+    public static void Start(Store store, DisplayManager displays, Converter converter, Updater updater, LiveData liveData, int port, Action restart)
     {
         Task.Run(async () =>
         {
             while (true)
             {
-                try { await Run(store, displays, converter, updater, port, restart); }
+                try { await Run(store, displays, converter, updater, liveData, port, restart); }
                 catch (Exception ex) { Log.Error($"Web server on port {port} stopped", ex); }
                 await Task.Delay(TimeSpan.FromSeconds(30));
                 Log.Info("Restarting web server");
@@ -41,7 +41,7 @@ public static class WebServer
         });
     }
 
-    static async Task Run(Store store, DisplayManager displays, Converter converter, Updater updater, int port, Action restart)
+    static async Task Run(Store store, DisplayManager displays, Converter converter, Updater updater, LiveData liveData, int port, Action restart)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -55,9 +55,7 @@ public static class WebServer
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(2));
         var app = builder.Build();
 
-        string html;
-        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html")!)
-        using (var r = new StreamReader(s)) html = r.ReadToEnd();
+        string html = Resource("index.html"), liveHtml = Resource("live.html");
 
         // Everything under /api needs a login except the login endpoints themselves.
         app.Use(async (ctx, next) =>
@@ -71,13 +69,22 @@ public static class WebServer
                 await ctx.Response.WriteAsJsonAsync(new { error = "Please sign in." });
                 return;
             }
+            // The Live info card pages are drawn by SlideWall's own hidden browser on this PC; from
+            // anywhere else they need the same sign-in as the control page.
+            if (path.StartsWith("/live/") && !System.Net.IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress ?? System.Net.IPAddress.None)
+                && !store.CheckAuthCookie(ctx.Request.Cookies[CookieName]))
+            {
+                ctx.Response.StatusCode = 401;
+                await ctx.Response.WriteAsJsonAsync(new { error = "Please sign in." });
+                return;
+            }
             // Slide images are keyed by version in the URL, so they can be cached; everything else is live.
             ctx.Response.Headers.CacheControl = path.Contains("/thumbs/") || path.Contains("/slides/")
                 ? "private, max-age=86400" : "no-store";
             await next();
         });
 
-        app.MapGet("/", () => Results.Content(html, "text/html; charset=utf-8"));
+        app.MapGet("/", () => Results.Content(DevFile("index.html") ?? html, "text/html; charset=utf-8"));
 
         // ---------- sign in ----------
 
@@ -182,10 +189,14 @@ public static class WebServer
                     width = m.Width,
                     height = m.Height,
                     primary = m.Primary,
-                    deckId = deck?.Id,
+                    deckId = deckId == LiveSettings.ScreenId ? deckId : deck?.Id,
                     slide = idx + 1,
                     slideCount = deck?.SlideCount ?? 0,
-                    thumb = deck != null && deck.Version > 0 && idx >= 0
+                    live = deckId == LiveSettings.ScreenId,
+                    liveCard = deckId == LiveSettings.ScreenId && displays.Live != null ? displays.Live.CurrentCard(s, now) : null,
+                    thumb = deckId == LiveSettings.ScreenId
+                        ? $"/api/live/card/{(displays.Live != null ? displays.Live.CurrentCard(s, now) : "clock")}.png?t={new DateTimeOffset(now).ToUnixTimeSeconds() / Math.Clamp(s.Live.SecondsPerCard, 5, 300)}"
+                        : deck != null && deck.Version > 0 && idx >= 0
                         ? $"/api/decks/{deck.Id}/thumbs/{idx + 1}?v={deck.Version}" : null,
                 };
             });
@@ -203,6 +214,13 @@ public static class WebServer
                 previousVersion = updater.PreviousVersionText,
                 startedAt = StartedUtc,
                 healthy = DateTime.UtcNow - displays.LastHeartbeatUtc < TimeSpan.FromSeconds(15),
+                live = new
+                {
+                    place = s.Live.Place,
+                    seconds = s.Live.SecondsPerCard,
+                    problem = displays.Live?.Problem,
+                    alert = liveData.HasTakeoverAlert && s.Live.AlertTakeover,
+                },
                 monitors,
                 decks = s.Decks.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Select(d => new
                 {
@@ -388,7 +406,8 @@ public static class WebServer
             store.Update(s =>
             {
                 if (body.TryGetProperty("deckId", out var deck))
-                    s.Assignments[number] = deck.ValueKind == JsonValueKind.String && s.Decks.Any(d => d.Id == deck.GetString())
+                    s.Assignments[number] = deck.ValueKind == JsonValueKind.String
+                        && (deck.GetString() == LiveSettings.ScreenId || s.Decks.Any(d => d.Id == deck.GetString()))
                         ? deck.GetString() : null;
                 if (body.TryGetProperty("name", out var name))
                     s.MonitorNames[number] = (name.GetString() ?? "").Trim();
@@ -403,7 +422,7 @@ public static class WebServer
             var deckId = body.TryGetProperty("deckId", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             store.Update(s =>
             {
-                if (deckId != null && s.Decks.All(d => d.Id != deckId)) return;
+                if (deckId != null && deckId != LiveSettings.ScreenId && s.Decks.All(d => d.Id != deckId)) return;
                 foreach (var m in displays.Monitors) s.Assignments[m.Number] = deckId;
             });
             return Results.Ok(new { ok = true });
@@ -448,6 +467,86 @@ public static class WebServer
             return Results.Ok(new { message = await updater.CheckAndInstallAsync("control page") });
         });
 
+        // ---------- live info ----------
+
+        app.MapGet("/live/", () => Results.Content(DevFile("live.html") ?? liveHtml, "text/html; charset=utf-8"));
+        app.MapGet("/live/data", () => Results.Json(liveData.Snapshot()));
+
+        app.MapGet("/api/live", () =>
+        {
+            var s = store.Snapshot();
+            return new
+            {
+                settings = s.Live,
+                cards = LiveCards.All.Select(c => new { key = c.Key, title = c.Title, description = c.Description, on = s.Live.IsOn(c.Key) }),
+                leagues = LiveLeagues.All.Select(l => new { path = l.Path, name = l.Name }),
+                showingNow = displays.Live?.ActiveCards(s),
+                problem = displays.Live?.Problem,
+            };
+        });
+
+        app.MapPut("/api/live", async (HttpContext ctx) =>
+        {
+            LiveSettings? incoming;
+            try { incoming = await JsonSerializer.DeserializeAsync<LiveSettings>(ctx.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
+            catch { return Error("Those settings couldn't be read."); }
+            if (incoming == null) return Error("Those settings couldn't be read.");
+            store.Update(s =>
+            {
+                var l = s.Live;
+                l.SecondsPerCard = Math.Clamp(incoming.SecondsPerCard, 5, 300);
+                l.Theme = incoming.Theme is "navy" or "charcoal" or "light" or "forest" or "burgundy" ? incoming.Theme : "navy";
+                l.Accent = System.Text.RegularExpressions.Regex.IsMatch(incoming.Accent ?? "", "^#[0-9a-fA-F]{6}$") ? incoming.Accent! : "";
+                l.Cards = incoming.Cards.Where(c => LiveCards.All.Any(x => x.Key == c.Key)).ToDictionary(c => c.Key, c => c.Value);
+                l.Teams = incoming.Teams.Where(t => LiveLeagues.IsKnown(t.League) && t.Id != "").Take(12).ToList();
+                l.LocalNews = incoming.LocalNews.Where(f => Uri.TryCreate(f.Url, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http"))
+                    .Select(f => new NewsFeed { Url = f.Url.Trim(), Name = string.IsNullOrWhiteSpace(f.Name) ? new Uri(f.Url).Host.Replace("www.", "") : f.Name.Trim() })
+                    .Take(6).ToList();
+                l.BuiltInQuotes = incoming.BuiltInQuotes;
+                l.MyQuotes = incoming.MyQuotes.Select(q => q.Trim()).Where(q => q != "").Take(200).ToList();
+                l.Countdowns = incoming.Countdowns.Where(c => c.Title.Trim() != "" && DateTime.TryParse(c.Date, out _)).Take(30).ToList();
+                l.Celebrations = incoming.Celebrations.Where(c => c.Name.Trim() != "" && c.Month is >= 1 and <= 12 && c.Day is >= 1 and <= 31)
+                    .Select(c => { c.Kind = c.Kind == "anniversary" ? "anniversary" : "birthday"; return c; }).Take(300).ToList();
+                l.TickerText = (incoming.TickerText ?? "").Trim();
+                if (l.TickerText.Length > 300) l.TickerText = l.TickerText[..300];
+                l.TickerOn = incoming.TickerOn && l.TickerText != "";
+                l.TickerEverywhere = incoming.TickerEverywhere;
+                l.AlertTakeover = incoming.AlertTakeover;
+            });
+            liveData.Kick();
+            return Results.Ok(new { ok = true });
+        });
+
+        app.MapPost("/api/live/zip", async (HttpContext ctx) =>
+        {
+            var zip = Str(await ReadJson(ctx), "zip").Trim();
+            if (zip == "")
+            {
+                store.Update(s => { s.Live.Zip = ""; s.Live.Lat = s.Live.Lon = null; s.Live.Place = ""; });
+                return Results.Ok(new { place = "" });
+            }
+            (double lat, double lon, string place)? found;
+            try { found = await LiveData.LookUpZip(zip); }
+            catch { return Error("Couldn't look up that zip code right now. Check the internet connection and try again."); }
+            if (found == null) return Error("That doesn't look like a US zip code.");
+            store.Update(s => { s.Live.Zip = zip; s.Live.Lat = found.Value.lat; s.Live.Lon = found.Value.lon; s.Live.Place = found.Value.place; });
+            Log.Info($"Live info location set to {found.Value.place}");
+            liveData.Kick();
+            return Results.Ok(new { place = found.Value.place });
+        });
+
+        app.MapGet("/api/live/teams", async (string league) =>
+        {
+            try { return Results.Ok(await LiveData.Teams(league)); }
+            catch { return Error("Couldn't get the team list right now. Try again in a minute."); }
+        });
+
+        app.MapGet("/api/live/card/{name}.png", (string name) =>
+        {
+            var path = displays.Live?.PathFor(name);
+            return path != null && File.Exists(path) ? Results.File(path, "image/png") : Results.NotFound();
+        });
+
         app.MapPost("/api/update/rollback", async () =>
         {
             Log.Info("Going back to the previous version, requested from the control page");
@@ -473,6 +572,20 @@ public static class WebServer
             Expires = DateTimeOffset.UtcNow.AddDays(90),
             IsEssential = true,
         });
+
+    /// <summary>For working on the pages: set SLIDEWALL_WEB_DIR to the src\web folder to serve them from disk.</summary>
+    static string? DevFile(string name)
+    {
+        var dir = Environment.GetEnvironmentVariable("SLIDEWALL_WEB_DIR");
+        return string.IsNullOrEmpty(dir) || !File.Exists(Path.Combine(dir, name)) ? null : File.ReadAllText(Path.Combine(dir, name));
+    }
+
+    static string Resource(string name)
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+        using var r = new StreamReader(s);
+        return r.ReadToEnd();
+    }
 
     static string ClientIp(HttpContext ctx)
     {

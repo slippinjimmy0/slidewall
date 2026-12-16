@@ -1,0 +1,646 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml.Linq;
+
+namespace SlideWall;
+
+/// <summary>
+/// Fetches the Live info data in the background and keeps the last good copy of each kind, so a
+/// network hiccup shows slightly old data instead of a blank card. All sources are free and need no account:
+/// weather and alerts from the US National Weather Service, headlines from RSS feeds, and scores from
+/// ESPN's public scoreboard data (unofficial: if ESPN changes it, only the sports cards stop).
+/// </summary>
+public sealed class LiveData
+{
+    const string NationalFeed = "https://feeds.npr.org/1001/rss.xml";
+    static readonly HttpClient Http = MakeClient();
+
+    readonly Store _store;
+    readonly object _gate = new();
+    WeatherInfo? _weather;
+    List<AlertInfo> _alerts = new();
+    List<Headline> _news = new(), _localNews = new();
+    List<GameInfo> _games = new();
+    DateTime _weatherAt, _alertsAt, _newsAt, _sportsAt, _scoreboardAt;
+    string _locationKey = "", _teamsKey = "", _feedsKey = "";
+    string? _forecastUrl, _hourlyUrl, _stationsUrl;
+    List<string> _stations = new();
+    readonly SemaphoreSlim _kick = new(0);
+
+    /// <summary>Bumped whenever any data changes, so pictures of the cards are redrawn.</summary>
+    public int Version { get; private set; }
+
+    public LiveData(Store store) => _store = store;
+
+    static HttpClient MakeClient()
+    {
+        var h = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        // The weather service asks every program to identify itself.
+        h.DefaultRequestHeaders.UserAgent.ParseAdd($"SlideWall/{Updater.CurrentText} (+https://github.com/{Updater.DefaultRepo})");
+        h.DefaultRequestHeaders.Accept.ParseAdd("application/geo+json, application/json, application/rss+xml, application/xml, text/xml, */*");
+        return h;
+    }
+
+    public void Start()
+    {
+        new Thread(() =>
+        {
+            while (true)
+            {
+                try { RefreshAsync().GetAwaiter().GetResult(); }
+                catch (Exception ex) { Log.Error("Live info refresh failed", ex); }
+                _kick.Wait(TimeSpan.FromSeconds(30));
+            }
+        }) { IsBackground = true, Name = "Live info" }.Start();
+    }
+
+    /// <summary>Fetch again soon (after settings change).</summary>
+    /// <summary>Settings changed: redraw the cards and fetch anything new right away.</summary>
+    public void Kick() { Changed(); if (_kick.CurrentCount == 0) _kick.Release(); }
+
+    /// <summary>Is anyone using Live info? If not, nothing is fetched.</summary>
+    static bool InUse(AppState s) =>
+        s.Assignments.Values.Any(v => v == LiveSettings.ScreenId) || (s.Live.AlertTakeover && s.Live.Lat != null) || s.Live.TickerOn;
+
+    async Task RefreshAsync()
+    {
+        var s = _store.Snapshot();
+        if (!InUse(s)) return;
+        var live = s.Live;
+        var now = DateTime.UtcNow;
+
+        string loc = live.Lat is { } la && live.Lon is { } lo ? $"{la:0.####},{lo:0.####}" : "";
+        if (loc != _locationKey)
+        {
+            _locationKey = loc; _forecastUrl = _hourlyUrl = _stationsUrl = null; _stations.Clear();
+            _weatherAt = _alertsAt = default;
+            lock (_gate) { _weather = null; _alerts = new(); }
+            Changed();
+        }
+        if (loc != "")
+        {
+            if (now - _alertsAt > TimeSpan.FromMinutes(2)) await Try("weather alerts", async () => { await FetchAlerts(loc); _alertsAt = now; });
+            bool wantWeather = live.IsOn("weather") || live.IsOn("forecast") || live.IsOn("clock");
+            if (wantWeather && now - _weatherAt > TimeSpan.FromMinutes(10)) await Try("weather", async () => { await FetchWeather(loc); _weatherAt = now; });
+        }
+
+        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url));
+        if (feeds != _feedsKey) { _feedsKey = feeds; _newsAt = default; }
+        if ((live.IsOn("news") || live.IsOn("localnews")) && now - _newsAt > TimeSpan.FromMinutes(15))
+        {
+            await Try("news", FetchNews);
+            _newsAt = now;
+        }
+
+        string teams = string.Join("|", live.Teams.Select(t => t.League + "/" + t.Id));
+        if (teams != _teamsKey) { _teamsKey = teams; _sportsAt = _scoreboardAt = default; lock (_gate) _games = new(); Changed(); }
+        if (live.Teams.Count > 0 && (live.IsOn("scores") || live.IsOn("schedule")))
+        {
+            if (now - _sportsAt > TimeSpan.FromMinutes(30)) { await Try("team schedules", () => FetchSchedules(live.Teams)); _sportsAt = now; _scoreboardAt = default; }
+            bool gameOn;
+            lock (_gate) gameOn = _games.Any(g => g.State == "in" || (g.State == "pre" && g.Date < now.AddMinutes(30) && g.Date > now.AddHours(-6)));
+            if (gameOn && now - _scoreboardAt > TimeSpan.FromMinutes(2)) { await Try("live scores", () => FetchScoreboards(live.Teams)); _scoreboardAt = now; }
+        }
+    }
+
+    static async Task Try(string what, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception ex) { Log.Info($"WARN Live info: couldn't get {what} ({ex.GetType().Name}: {ex.Message}). Keeping the last copy."); }
+    }
+
+    void Changed() { lock (_gate) Version++; }
+
+    // ---------- zip code ----------
+
+    /// <summary>Turns a US zip code into a location. Uses zippopotam.us (free, no account).</summary>
+    public static async Task<(double lat, double lon, string place)?> LookUpZip(string zip)
+    {
+        if (!Regex.IsMatch(zip, @"^\d{5}$")) return null;
+        using var resp = await Http.GetAsync($"https://api.zippopotam.us/us/{zip}");
+        if (!resp.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var p = doc.RootElement.GetProperty("places")[0];
+        double lat = double.Parse(p.GetProperty("latitude").GetString()!, CultureInfo.InvariantCulture);
+        double lon = double.Parse(p.GetProperty("longitude").GetString()!, CultureInfo.InvariantCulture);
+        return (lat, lon, $"{p.GetProperty("place name").GetString()}, {p.GetProperty("state abbreviation").GetString()}");
+    }
+
+    // ---------- weather (api.weather.gov) ----------
+
+    async Task<JsonDocument> GetJson(string url)
+    {
+        using var resp = await Http.GetAsync(url);
+        resp.EnsureSuccessStatusCode();
+        return JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+    }
+
+    async Task FetchWeather(string loc)
+    {
+        if (_forecastUrl == null)
+        {
+            using var pts = await GetJson($"https://api.weather.gov/points/{loc}");
+            var p = pts.RootElement.GetProperty("properties");
+            _forecastUrl = p.GetProperty("forecast").GetString();
+            _hourlyUrl = p.GetProperty("forecastHourly").GetString();
+            _stationsUrl = p.GetProperty("observationStations").GetString();
+        }
+        if (_stations.Count == 0 && _stationsUrl != null)
+        {
+            using var st = await GetJson(_stationsUrl);
+            _stations = st.RootElement.GetProperty("features").EnumerateArray()
+                .Select(f => f.GetProperty("properties").GetProperty("stationIdentifier").GetString()!).Take(3).ToList();
+        }
+
+        var w = new WeatherInfo();
+        using (var fc = await GetJson(_forecastUrl!))
+            foreach (var p in fc.RootElement.GetProperty("properties").GetProperty("periods").EnumerateArray())
+                w.Periods.Add(new ForecastPeriod
+                {
+                    Name = p.GetProperty("name").GetString() ?? "",
+                    Start = p.GetProperty("startTime").GetDateTimeOffset(),
+                    IsDay = p.GetProperty("isDaytime").GetBoolean(),
+                    Temp = p.GetProperty("temperature").GetInt32(),
+                    Short = p.GetProperty("shortForecast").GetString() ?? "",
+                    Detail = p.GetProperty("detailedForecast").GetString() ?? "",
+                    Icon = IconCode(p.GetProperty("icon").GetString()),
+                    Precip = Pct(p),
+                    Wind = p.GetProperty("windSpeed").GetString() ?? "",
+                });
+        using (var hr = await GetJson(_hourlyUrl!))
+            foreach (var p in hr.RootElement.GetProperty("properties").GetProperty("periods").EnumerateArray().Take(24))
+                w.Hours.Add(new HourInfo
+                {
+                    Time = p.GetProperty("startTime").GetDateTimeOffset(),
+                    IsDay = p.GetProperty("isDaytime").GetBoolean(),
+                    Temp = p.GetProperty("temperature").GetInt32(),
+                    Short = p.GetProperty("shortForecast").GetString() ?? "",
+                    Icon = IconCode(p.GetProperty("icon").GetString()),
+                    Precip = Pct(p),
+                    Wind = p.GetProperty("windSpeed").GetString() ?? "",
+                    WindDir = p.GetProperty("windDirection").GetString() ?? "",
+                    Humidity = p.TryGetProperty("relativeHumidity", out var rh) && rh.TryGetProperty("value", out var rv) && rv.ValueKind == JsonValueKind.Number ? rv.GetInt32() : null,
+                });
+
+        // Current conditions from the nearest station that has a recent reading; otherwise this hour's forecast.
+        foreach (var id in _stations)
+        {
+            try
+            {
+                using var ob = await GetJson($"https://api.weather.gov/stations/{id}/observations/latest");
+                var p = ob.RootElement.GetProperty("properties");
+                var when = p.GetProperty("timestamp").GetDateTimeOffset();
+                double? c = Num(p, "temperature");
+                if (c == null || DateTimeOffset.UtcNow - when > TimeSpan.FromHours(2)) continue;
+                w.Now = new NowInfo
+                {
+                    Temp = (int)Math.Round(c.Value * 9 / 5 + 32),
+                    Text = p.GetProperty("textDescription").GetString() ?? "",
+                    Icon = IconCode(p.GetProperty("icon").ValueKind == JsonValueKind.String ? p.GetProperty("icon").GetString() : null),
+                    Humidity = Num(p, "relativeHumidity") is { } h ? (int)Math.Round(h) : null,
+                    WindMph = Num(p, "windSpeed") is { } ws ? (int)Math.Round(ws * 0.621371) : null,
+                    FeelsLike = (Num(p, "heatIndex") ?? Num(p, "windChill")) is { } f ? (int)Math.Round(f * 9 / 5 + 32) : null,
+                    ObservedAt = when,
+                };
+                break;
+            }
+            catch { /* try the next station */ }
+        }
+        if (w.Now == null && w.Hours.Count > 0)
+        {
+            var h = w.Hours[0];
+            w.Now = new NowInfo { Temp = h.Temp, Text = h.Short, Icon = h.Icon, Humidity = h.Humidity, ObservedAt = h.Time };
+        }
+        if (string.IsNullOrEmpty(w.Now?.Icon) && w.Hours.Count > 0) w.Now!.Icon = w.Hours[0].Icon;
+        if (w.Now != null) w.Now.IsDay = w.Hours.FirstOrDefault()?.IsDay ?? true;
+
+        lock (_gate) _weather = w;
+        Changed();
+    }
+
+    async Task FetchAlerts(string loc)
+    {
+        using var doc = await GetJson($"https://api.weather.gov/alerts/active?point={loc}");
+        var list = doc.RootElement.GetProperty("features").EnumerateArray().Select(f =>
+        {
+            var p = f.GetProperty("properties");
+            DateTimeOffset? Date(string n) => p.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetDateTimeOffset() : null;
+            return new AlertInfo
+            {
+                Id = p.GetProperty("id").GetString() ?? "",
+                Event = p.GetProperty("event").GetString() ?? "",
+                Severity = p.GetProperty("severity").GetString() ?? "",
+                Headline = Str(p, "headline"),
+                Description = Trim(Str(p, "description"), 600),
+                Instruction = Trim(Str(p, "instruction"), 400),
+                Ends = Date("ends") ?? Date("expires"),
+            };
+        })
+        .Where(a => a.Ends == null || a.Ends > DateTimeOffset.UtcNow)
+        .GroupBy(a => a.Event).Select(g => g.First())   // the same warning is often issued several times
+        .OrderBy(a => a.Rank).ToList();
+
+        bool changed;
+        lock (_gate)
+        {
+            changed = string.Join("|", list.Select(a => a.Id)) != string.Join("|", _alerts.Select(a => a.Id));
+            _alerts = list;
+        }
+        if (changed)
+        {
+            Changed();
+            foreach (var a in list) Log.Info($"Weather alert: {a.Event} until {a.Ends?.ToLocalTime():g}");
+        }
+    }
+
+    static string IconCode(string? url)
+    {
+        // e.g. https://api.weather.gov/icons/land/day/tsra_hi,40/rain,30?size=medium -> "tsra_hi"
+        if (string.IsNullOrEmpty(url)) return "";
+        var m = Regex.Match(url, @"/icons/land/(?:day|night)/([a-z_]+)");
+        return m.Success ? m.Groups[1].Value : "";
+    }
+
+    static int? Pct(JsonElement p) =>
+        p.TryGetProperty("probabilityOfPrecipitation", out var pp) && pp.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+
+    static double? Num(JsonElement p, string name) =>
+        p.TryGetProperty(name, out var o) && o.ValueKind == JsonValueKind.Object && o.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    static string Str(JsonElement p, string name) =>
+        p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    static string Trim(string s, int max)
+    {
+        s = Regex.Replace(s, @"\s+", " ").Trim();
+        return s.Length <= max ? s : s[..max].TrimEnd() + "…";
+    }
+
+    // ---------- news (RSS) ----------
+
+    async Task FetchNews()
+    {
+        var s = _store.Snapshot().Live;
+        if (s.IsOn("news"))
+        {
+            var items = await ReadFeed(NationalFeed, "NPR");
+            if (items.Count > 0) { lock (_gate) _news = items; Changed(); }
+        }
+        if (s.IsOn("localnews") && s.LocalNews.Count > 0)
+        {
+            var all = new List<Headline>();
+            foreach (var f in s.LocalNews)
+            {
+                try { all.AddRange(await ReadFeed(f.Url, f.Name)); }
+                catch (Exception ex) { Log.Info($"WARN Live info: couldn't read the news feed {f.Url} ({ex.Message})"); }
+            }
+            // Mix the sources, newest first, and skip the same story from two sites.
+            var mixed = all.OrderByDescending(h => h.Published ?? DateTimeOffset.MinValue)
+                .GroupBy(h => Regex.Replace(h.Title.ToLowerInvariant(), "[^a-z0-9]", "")).Select(g => g.First()).Take(12).ToList();
+            if (mixed.Count > 0) { lock (_gate) _localNews = mixed; Changed(); }
+        }
+        else lock (_gate) _localNews = new();
+    }
+
+    static async Task<List<Headline>> ReadFeed(string url, string source)
+    {
+        var xml = await Http.GetStringAsync(url);
+        var doc = XDocument.Parse(xml);
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+        var list = new List<Headline>();
+        foreach (var item in doc.Descendants("item"))
+            list.Add(new Headline { Title = Clean(item.Element("title")?.Value), Source = source, Published = ParseDate(item.Element("pubDate")?.Value) });
+        foreach (var entry in doc.Descendants(atom + "entry"))
+            list.Add(new Headline { Title = Clean(entry.Element(atom + "title")?.Value), Source = source, Published = ParseDate(entry.Element(atom + "updated")?.Value ?? entry.Element(atom + "published")?.Value) });
+        return list.Where(h => h.Title != "").Take(15).ToList();
+    }
+
+    static string Clean(string? s) => System.Net.WebUtility.HtmlDecode(Regex.Replace(s ?? "", "<.*?>", "")).Trim();
+
+    static DateTimeOffset? ParseDate(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        s = s.Trim();
+        if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)) return d;
+        // RFC 822 dates like "Tue, 15 Dec 2026 21:03:40 -0500" or "... GMT"
+        var m = Regex.Match(s, @"(\d{1,2} \w{3} \d{4} \d{2}:\d{2}(?::\d{2})?)\s*([+-]\d{4}|[A-Z]{1,4})?");
+        if (!m.Success) return null;
+        if (!DateTime.TryParseExact(m.Groups[1].Value, new[] { "d MMM yyyy HH:mm:ss", "d MMM yyyy HH:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)) return null;
+        var zone = m.Groups[2].Value;
+        var offset = zone switch
+        {
+            "" or "GMT" or "UT" or "UTC" or "Z" => TimeSpan.Zero,
+            "EST" => TimeSpan.FromHours(-5), "EDT" => TimeSpan.FromHours(-4),
+            "CST" => TimeSpan.FromHours(-6), "CDT" => TimeSpan.FromHours(-5),
+            "MST" => TimeSpan.FromHours(-7), "MDT" => TimeSpan.FromHours(-6),
+            "PST" => TimeSpan.FromHours(-8), "PDT" => TimeSpan.FromHours(-7),
+            _ when zone.Length == 5 => new TimeSpan(int.Parse(zone[1..3]), int.Parse(zone[3..]), 0) * (zone[0] == '-' ? -1 : 1),
+            _ => TimeSpan.Zero,
+        };
+        return new DateTimeOffset(dt, offset);
+    }
+
+    // ---------- sports (ESPN public data) ----------
+
+    const string Espn = "https://site.api.espn.com/apis/site/v2/sports";
+
+    /// <summary>Teams in a league, for the team picker on the control page.</summary>
+    public static async Task<List<FollowedTeam>> Teams(string league)
+    {
+        if (!LiveLeagues.IsKnown(league)) return new();
+        using var resp = await Http.GetAsync($"{Espn}/{league}/teams?limit=1000");
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        return doc.RootElement.GetProperty("sports")[0].GetProperty("leagues")[0].GetProperty("teams").EnumerateArray()
+            .Select(x => x.GetProperty("team"))
+            .Select(t => new FollowedTeam
+            {
+                League = league,
+                Id = t.GetProperty("id").GetString() ?? "",
+                Name = Str(t, "displayName"),
+                Abbrev = Str(t, "abbreviation"),
+                Color = Str(t, "color"),
+                Logo = t.TryGetProperty("logos", out var l) && l.GetArrayLength() > 0 ? Str(l[0], "href") : "",
+            })
+            .OrderBy(t => t.Name).ToList();
+    }
+
+    async Task FetchSchedules(List<FollowedTeam> teams)
+    {
+        var games = new Dictionary<string, GameInfo>();
+        foreach (var t in teams)
+        {
+            try
+            {
+                using var doc = await GetJson($"{Espn}/{t.League}/teams/{t.Id}/schedule");
+                foreach (var e in doc.RootElement.GetProperty("events").EnumerateArray())
+                    if (ParseGame(e, t) is { } g) games[g.Key] = g;
+            }
+            catch (Exception ex) { Log.Info($"WARN Live info: couldn't get the schedule for {t.Name} ({ex.Message})"); }
+        }
+        // Keep what the live scoreboard said about games in progress: the schedule lags behind.
+        lock (_gate)
+        {
+            foreach (var old in _games.Where(g => g.State == "in" && games.ContainsKey(g.Key)))
+                if (games[old.Key].State == "pre") games[old.Key] = old;
+            _games = games.Values.OrderBy(g => g.Date).ToList();
+        }
+        Changed();
+    }
+
+    async Task FetchScoreboards(List<FollowedTeam> teams)
+    {
+        var updates = new List<GameInfo>();
+        foreach (var league in teams.Select(t => t.League).Distinct())
+        {
+            using var doc = await GetJson($"{Espn}/{league}/scoreboard");
+            foreach (var e in doc.RootElement.GetProperty("events").EnumerateArray())
+            {
+                var team = teams.FirstOrDefault(t => t.League == league && e.GetProperty("competitions")[0].GetProperty("competitors").EnumerateArray()
+                    .Any(c => c.GetProperty("team").GetProperty("id").GetString() == t.Id));
+                if (team != null && ParseGame(e, team) is { } g) updates.Add(g);
+            }
+        }
+        lock (_gate)
+        {
+            foreach (var g in updates)
+            {
+                int i = _games.FindIndex(x => x.Key == g.Key);
+                if (i >= 0) _games[i] = g; else _games.Add(g);
+            }
+            _games = _games.OrderBy(g => g.Date).ToList();
+        }
+        Changed();
+    }
+
+    static GameInfo? ParseGame(JsonElement e, FollowedTeam team)
+    {
+        try
+        {
+            var c = e.GetProperty("competitions")[0];
+            var status = c.GetProperty("status").GetProperty("type");
+            var sides = c.GetProperty("competitors").EnumerateArray().Select(x =>
+            {
+                var t = x.GetProperty("team");
+                string logo = t.TryGetProperty("logo", out var lg) && lg.ValueKind == JsonValueKind.String ? lg.GetString()!
+                    : t.TryGetProperty("logos", out var ls) && ls.GetArrayLength() > 0 ? Str(ls[0], "href") : "";
+                string? score = x.TryGetProperty("score", out var sc)
+                    ? sc.ValueKind == JsonValueKind.String ? sc.GetString()
+                    : sc.ValueKind == JsonValueKind.Object ? Str(sc, "displayValue") : null
+                    : null;
+                return new GameSide
+                {
+                    Id = t.GetProperty("id").GetString() ?? "",
+                    Name = t.TryGetProperty("shortDisplayName", out var sd) ? sd.GetString() ?? "" : Str(t, "displayName"),
+                    Abbrev = Str(t, "abbreviation"),
+                    Logo = logo,
+                    Score = string.IsNullOrEmpty(score) ? null : score,
+                    Home = Str(x, "homeAway") == "home",
+                    Winner = x.TryGetProperty("winner", out var w) && w.ValueKind == JsonValueKind.True,
+                };
+            }).ToList();
+            string tv = "";
+            if (c.TryGetProperty("broadcasts", out var bc))
+                tv = string.Join(", ", bc.EnumerateArray().Select(b =>
+                    b.TryGetProperty("media", out var m) ? Str(m, "shortName") : b.TryGetProperty("names", out var n) && n.GetArrayLength() > 0 ? n[0].GetString() ?? "" : "")
+                    .Where(x => x != "").Distinct().Take(2));
+            return new GameInfo
+            {
+                Key = team.League + ":" + e.GetProperty("id").GetString(),
+                League = LiveLeagues.All.FirstOrDefault(l => l.Path == team.League).Name ?? "",
+                TeamId = team.Id,
+                Date = e.GetProperty("date").GetDateTimeOffset().UtcDateTime,
+                State = Str(status, "state"),
+                Detail = Str(status, "shortDetail"),
+                Tv = tv,
+                Away = sides.FirstOrDefault(x => !x.Home) ?? sides[0],
+                Home = sides.FirstOrDefault(x => x.Home) ?? sides[^1],
+            };
+        }
+        catch { return null; }
+    }
+
+    // ---------- what the cards get ----------
+
+    public object Snapshot()
+    {
+        var s = _store.Snapshot();
+        var live = s.Live;
+        var now = DateTime.UtcNow;
+        var today = DateTime.Today;
+        lock (_gate)
+        {
+            var scores = _games.Where(g => g.State == "in" || (g.State == "post" && g.Date > now.AddDays(-3)))
+                .OrderByDescending(g => g.State == "in").ThenByDescending(g => g.Date).Take(6).ToList();
+            var upcoming = _games.Where(g => g.State == "pre" && g.Date > now.AddHours(-6))
+                .GroupBy(g => g.TeamId).SelectMany(g => g.Take(2)).OrderBy(g => g.Date).Take(6).ToList();
+            return new
+            {
+                version = Version,
+                place = live.Place,
+                theme = live.Theme,
+                accent = live.Accent,
+                hasLocation = live.Lat != null,
+                weather = _weather,
+                alerts = _alerts,
+                news = _news.Take(7),
+                localNews = _localNews.Take(7),
+                scores,
+                upcoming,
+                quote = Quotes.ForToday(live, today),
+                countdowns = live.Countdowns
+                    .Select(c => (c, d: DateTime.TryParse(c.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : (DateTime?)null))
+                    .Where(x => x.d != null && x.d >= today)
+                    .OrderBy(x => x.d).Take(5)
+                    .Select(x => new { title = x.c.Title, date = x.d!.Value.ToString("yyyy-MM-dd"), days = (int)(x.d.Value - today).TotalDays }),
+                celebrations = live.Celebrations.Select(c => (c, next: NextDate(c, today))).Where(x => x.next != null && x.next <= today.AddDays(7))
+                    .OrderBy(x => x.next).Take(8)
+                    .Select(x => new
+                    {
+                        name = x.c.Name,
+                        kind = x.c.Kind,
+                        date = x.next!.Value.ToString("yyyy-MM-dd"),
+                        days = (int)(x.next.Value - today).TotalDays,
+                        years = x.c.Year is { } y && x.c.Kind == "anniversary" ? x.next.Value.Year - y : (int?)null,
+                    }),
+                ticker = live.TickerOn ? live.TickerText : "",
+            };
+        }
+    }
+
+    /// <summary>Weather warnings strong enough to show on every screen (tornado, severe thunderstorm, flash flood...).</summary>
+    public bool HasTakeoverAlert
+    {
+        get { lock (_gate) return _alerts.Any(a => a.Takeover); }
+    }
+
+    public bool HasAlerts { get { lock (_gate) return _alerts.Count > 0; } }
+    public bool HasNews { get { lock (_gate) return _news.Count > 0; } }
+    public bool HasLocalNews { get { lock (_gate) return _localNews.Count > 0; } }
+    public bool HasWeather { get { lock (_gate) return _weather != null; } }
+    public bool HasScores { get { var now = DateTime.UtcNow; lock (_gate) return _games.Any(g => g.State == "in" || (g.State == "post" && g.Date > now.AddDays(-3))); } }
+    public bool HasUpcoming { get { var now = DateTime.UtcNow; lock (_gate) return _games.Any(g => g.State == "pre" && g.Date > now.AddHours(-6)); } }
+
+    static DateTime? NextDate(Celebration c, DateTime today)
+    {
+        if (c.Month is < 1 or > 12 || c.Day < 1) return null;
+        for (int y = today.Year; y <= today.Year + 1; y++)
+        {
+            int day = Math.Min(c.Day, DateTime.DaysInMonth(y, c.Month));
+            var d = new DateTime(y, c.Month, day);
+            if (d >= today) return d;
+        }
+        return null;
+    }
+}
+
+// ---------- data shapes sent to the card page ----------
+
+public sealed class WeatherInfo
+{
+    public NowInfo? Now { get; set; }
+    public List<HourInfo> Hours { get; set; } = new();
+    public List<ForecastPeriod> Periods { get; set; } = new();
+}
+
+public sealed class NowInfo
+{
+    public int Temp { get; set; }
+    public string Text { get; set; } = "";
+    public string Icon { get; set; } = "";
+    public bool IsDay { get; set; } = true;
+    public int? Humidity { get; set; }
+    public int? WindMph { get; set; }
+    public int? FeelsLike { get; set; }
+    public DateTimeOffset ObservedAt { get; set; }
+}
+
+public sealed class HourInfo
+{
+    public DateTimeOffset Time { get; set; }
+    public bool IsDay { get; set; }
+    public int Temp { get; set; }
+    public string Short { get; set; } = "";
+    public string Icon { get; set; } = "";
+    public int? Precip { get; set; }
+    public string Wind { get; set; } = "";
+    public string WindDir { get; set; } = "";
+    public int? Humidity { get; set; }
+}
+
+public sealed class ForecastPeriod
+{
+    public string Name { get; set; } = "";
+    public DateTimeOffset Start { get; set; }
+    public bool IsDay { get; set; }
+    public int Temp { get; set; }
+    public string Short { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string Icon { get; set; } = "";
+    public int? Precip { get; set; }
+    public string Wind { get; set; } = "";
+}
+
+public sealed class AlertInfo
+{
+    public string Id { get; set; } = "";
+    public string Event { get; set; } = "";
+    public string Severity { get; set; } = "";
+    public string Headline { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Instruction { get; set; } = "";
+    public DateTimeOffset? Ends { get; set; }
+
+    /// <summary>
+    /// Short-lived, act-now warnings take over every screen. Long ones (winter storm, heat, wind advisories)
+    /// only show on the Live info card, so they don't cover the slides all day.
+    /// </summary>
+    public bool Takeover => TakeoverEvents.Contains(Event);
+
+    static readonly HashSet<string> TakeoverEvents = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Tornado Warning", "Severe Thunderstorm Warning", "Flash Flood Warning", "Extreme Wind Warning",
+        "Dust Storm Warning", "Snow Squall Warning", "Tornado Emergency", "Flash Flood Emergency",
+    };
+
+    public int Rank => Takeover ? 0 : Event.EndsWith("Warning") ? 1 : Event.EndsWith("Watch") ? 2 : 3;
+}
+
+public sealed class Headline
+{
+    public string Title { get; set; } = "";
+    public string Source { get; set; } = "";
+    public DateTimeOffset? Published { get; set; }
+}
+
+public sealed class GameInfo
+{
+    public string Key { get; set; } = "";
+    public string League { get; set; } = "";
+    public string TeamId { get; set; } = "";
+    public DateTime Date { get; set; }
+    /// <summary>pre | in | post</summary>
+    public string State { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string Tv { get; set; } = "";
+    public GameSide Away { get; set; } = new();
+    public GameSide Home { get; set; } = new();
+}
+
+public sealed class GameSide
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Abbrev { get; set; } = "";
+    public string Logo { get; set; } = "";
+    public string? Score { get; set; }
+    public bool Home { get; set; }
+    public bool Winner { get; set; }
+}

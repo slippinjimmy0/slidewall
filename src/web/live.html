@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live info</title>
+<style>
+  :root {
+    --bg1: #0b1a33; --bg2: #13294f; --ink: #f4f7fb; --muted: #a9b8cf; --line: rgba(255,255,255,.12);
+    --tile: rgba(255,255,255,.07); --accent: #f5a524; --blue: #5fb3ff; --good: #4ade80;
+    --soft: #d5deeb; --bad: #f87171; --chip: rgba(255,255,255,.15);
+  }
+  /* Color themes (picked on the control page). Weather alerts keep their red/orange in every theme. */
+  [data-theme=charcoal] { --bg1: #111317; --bg2: #262a31; --muted: #a3aab5; --soft: #d6dae0; }
+  [data-theme=forest]   { --bg1: #0b1d15; --bg2: #18392a; --muted: #a7c0b3; --soft: #d5e5dc; --accent: #f2c14e; }
+  [data-theme=burgundy] { --bg1: #1f0a10; --bg2: #461523; --muted: #c9a9b2; --soft: #ecd8de; --accent: #f2c14e; }
+  [data-theme=light]    { --bg1: #e9eef5; --bg2: #ffffff; --ink: #14213d; --muted: #5b6b82; --soft: #33435c;
+    --line: rgba(20,33,61,.12); --tile: rgba(255,255,255,.85); --accent: #c2410c; --blue: #1d6fd6; --good: #15803d;
+    --bad: #dc2626; --chip: rgba(20,33,61,.1); }
+  [data-theme=light] .tile, [data-theme=light] .day, [data-theme=light] .game, [data-theme=light] .row,
+  [data-theme=light] .person, [data-theme=light] .cd { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100vw; height: 100vh; overflow: hidden; background: var(--bg1); }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+    -webkit-font-smoothing: antialiased; font-size: 1.6vw;
+  }
+  .card { position: absolute; inset: 0; padding: 4.2vh 4.2vw 9vh; display: flex; flex-direction: column;
+    background: radial-gradient(120% 120% at 0% 0%, var(--bg2) 0%, var(--bg1) 60%); }
+  .top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 3.2vh; }
+  .label { font-size: 1.35vw; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+  .meta { font-size: 1.35vw; color: var(--muted); font-weight: 500; }
+  h1 { font-size: 3.6vw; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; }
+  .grow { flex: 1; min-height: 0; }
+  .muted { color: var(--muted); }
+  .emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; font-weight: normal; line-height: 1; }
+  .stale { position: absolute; right: 4.2vw; bottom: 3.4vh; font-size: 1vw; color: var(--muted); opacity: .8; }
+
+  /* clock */
+  .clock { align-items: center; justify-content: center; text-align: center; padding-bottom: 6vh; }
+  .clock .time { font-size: 17vw; font-weight: 600; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .clock .ampm { font-size: 5vw; font-weight: 500; color: var(--muted); margin-left: .6vw; letter-spacing: 0; }
+  .clock .date { font-size: 3.6vw; font-weight: 500; margin-top: 2vh; }
+  .clock .wx { margin-top: 5vh; font-size: 2.4vw; color: var(--muted); display: flex; gap: 1.2vw; align-items: center; justify-content: center; }
+  .clock .wx b { color: var(--ink); font-weight: 600; }
+
+  /* weather now */
+  .wnow { display: grid; grid-template-columns: 1.05fr 1fr; gap: 4vw; align-items: center; }
+  .wnow .big { display: flex; align-items: center; gap: 2.5vw; }
+  .wnow .big .emoji { font-size: 12vw; }
+  .wnow .temp { font-size: 13vw; font-weight: 600; line-height: .9; letter-spacing: -.04em; }
+  .wnow .cond { font-size: 3.2vw; font-weight: 600; margin-top: 2vh; }
+  .wnow .facts { display: flex; gap: 3vw; margin-top: 2.4vh; font-size: 1.7vw; color: var(--muted); }
+  .wnow .facts b { display: block; color: var(--ink); font-size: 2.3vw; font-weight: 600; }
+  .wnow .today { background: var(--tile); border-radius: 1.4vw; padding: 3vh 2.2vw; }
+  .wnow .today .hl { font-size: 2.6vw; font-weight: 600; }
+  .wnow .today p { font-size: 1.65vw; line-height: 1.45; color: var(--soft); margin-top: 1.4vh; }
+  .hours { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1vw; margin-top: 4vh; }
+  .hour { background: var(--tile); border-radius: 1.1vw; padding: 1.6vh 0; text-align: center; }
+  .hour .t { font-size: 1.4vw; color: var(--muted); font-weight: 600; }
+  .hour .emoji { font-size: 3vw; margin: 1vh 0; }
+  .hour .v { font-size: 2.3vw; font-weight: 600; }
+  .hour .p { font-size: 1.2vw; color: var(--blue); height: 1.6vw; margin-top: .3vh; }
+
+  /* forecast */
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1.1vw; align-content: center; }
+  .day { background: var(--tile); border-radius: 1.3vw; padding: 4.5vh 1vw; text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .day .n { font-size: 2.4vw; font-weight: 700; }
+  .day .d { font-size: 1.35vw; color: var(--muted); }
+  .day .emoji { font-size: 6.6vw; margin: 4vh 0 3vh; }
+  .day .hi { font-size: 4.4vw; font-weight: 600; line-height: 1; }
+  .day .lo { font-size: 2.8vw; color: var(--muted); margin-top: 1vh; }
+  .day .p { font-size: 1.5vw; color: var(--blue); margin-top: 1.6vh; height: 2vw; }
+  .day .s { font-size: 1.45vw; color: var(--soft); margin-top: 1.4vh; line-height: 1.3; min-height: 3.8vw; }
+
+  /* alerts */
+  .alert { background: linear-gradient(160deg, #7f1d1d, #3b0a0a 70%); --ink: #f4f7fb; --muted: #e8c9c9; color: var(--ink); }
+  .alert.watch { background: linear-gradient(160deg, #78350f, #2b1406 70%); }
+  .alert .label { color: #fde68a; }
+  .alert .ev { font-size: 6.4vw; font-weight: 800; line-height: 1; display: flex; gap: 2vw; align-items: center; }
+  .alert .until { font-size: 2.6vw; font-weight: 600; margin-top: 2.4vh; color: #fde68a; }
+  .alert .desc { font-size: 1.9vw; line-height: 1.45; margin-top: 3.4vh; color: #fbe9e9; max-width: 85vw; }
+  .alert .instr { font-size: 2vw; line-height: 1.4; margin-top: 3vh; font-weight: 600; background: rgba(0,0,0,.28); border-radius: 1vw; padding: 2vh 1.6vw; }
+  .alert .more { font-size: 1.7vw; margin-top: 3vh; color: #fde68a; }
+
+  /* news */
+  .news { display: flex; flex-direction: column; gap: 1.2vh; }
+  .story { display: grid; grid-template-columns: 1fr auto; gap: 2vw; align-items: baseline; padding: 1.9vh 0; border-bottom: 1px solid var(--line); }
+  .story:last-child { border-bottom: 0; }
+  .story .h { font-size: 2.35vw; font-weight: 600; line-height: 1.22; }
+  .story .w { font-size: 1.35vw; color: var(--muted); white-space: nowrap; }
+
+  /* scores */
+  .games { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--z, 1) * 1.6vw); align-content: center; }
+  .games.cols1 { grid-template-columns: minmax(0, 62%); justify-content: center; }
+  .games.cols3 { grid-template-columns: 1fr 1fr 1fr; }
+  .game { background: var(--tile); border-radius: calc(var(--z, 1) * 1.3vw); padding: calc(var(--z, 1) * 2.4vh) calc(var(--z, 1) * 1.8vw); }
+  .game .lg { font-size: calc(var(--z, 1) * 1.15vw); color: var(--muted); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; display: flex; justify-content: space-between; }
+  .game .lg .st { color: var(--ink); letter-spacing: 0; text-transform: none; font-weight: 700; }
+  .game .lg .st.live { color: var(--bad); }
+  .side { display: grid; grid-template-columns: calc(var(--z, 1) * 4vw) 1fr auto; gap: calc(var(--z, 1) * 1.2vw); align-items: center; margin-top: calc(var(--z, 1) * 1.6vh); }
+  .side img, .logo-fallback { width: calc(var(--z, 1) * 4vw); height: calc(var(--z, 1) * 4vw); object-fit: contain; }
+  .logo-fallback { border-radius: 50%; background: var(--chip); display: grid; place-items: center; font-size: calc(var(--z, 1) * 1.2vw); font-weight: 700; }
+  .side .nm { font-size: calc(var(--z, 1) * 2.2vw); font-weight: 600; }
+  .side .sc { font-size: calc(var(--z, 1) * 3vw); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .side.lost .nm, .side.lost .sc { color: var(--muted); font-weight: 500; }
+
+  /* schedule */
+  .sched { display: flex; flex-direction: column; gap: calc(var(--z, 1) * 1.6vh); justify-content: center; }
+  .row { display: grid; grid-template-columns: calc(var(--z, 1) * 17vw) 1fr auto; gap: calc(var(--z, 1) * 2vw); align-items: center; background: var(--tile); border-radius: calc(var(--z, 1) * 1.2vw); padding: calc(var(--z, 1) * 2vh) calc(var(--z, 1) * 1.8vw); }
+  .row .when { font-size: calc(var(--z, 1) * 1.9vw); font-weight: 700; line-height: 1.2; }
+  .row .when span { display: block; font-size: calc(var(--z, 1) * 1.5vw); font-weight: 500; color: var(--muted); }
+  .row .match { display: flex; align-items: center; gap: calc(var(--z, 1) * 1.2vw); font-size: calc(var(--z, 1) * 2.3vw); font-weight: 600; }
+  .row .match img, .row .match .logo-fallback { width: calc(var(--z, 1) * 3.4vw); height: calc(var(--z, 1) * 3.4vw); }
+  .row .match .vs { color: var(--muted); font-size: calc(var(--z, 1) * 1.7vw); font-weight: 500; }
+  .row .tv { font-size: calc(var(--z, 1) * 1.4vw); color: var(--muted); text-align: right; }
+
+  /* quote */
+  .quote { justify-content: center; padding-left: 9vw; padding-right: 9vw; }
+  .quote .mark { font-family: Georgia, serif; font-size: 16vw; line-height: .6; color: var(--accent); height: 9vw; }
+  .quote .q { font-family: Georgia, "Times New Roman", serif; font-size: 4.4vw; line-height: 1.25; font-weight: 400; }
+  .quote .q.long { font-size: 3.5vw; }
+  .quote .a { font-size: 2.3vw; color: var(--muted); margin-top: 4vh; font-weight: 500; }
+  .quote .a::before { content: "— "; }
+
+  /* countdowns + celebrations */
+  .counts { display: flex; flex-direction: column; gap: calc(var(--z, 1) * 1.8vh); justify-content: center; }
+  .count { display: grid; grid-template-columns: calc(var(--z, 1) * 12vw) 1fr; gap: calc(var(--z, 1) * 2.4vw); align-items: center; background: var(--tile); border-radius: calc(var(--z, 1) * 1.2vw); padding: calc(var(--z, 1) * 2vh) calc(var(--z, 1) * 2vw); }
+  .count .num { text-align: center; }
+  .count .num b { display: block; font-size: calc(var(--z, 1) * 5.2vw); font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .count .num span { font-size: calc(var(--z, 1) * 1.4vw); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
+  .count .what { font-size: calc(var(--z, 1) * 3vw); font-weight: 600; }
+  .count .what span { display: block; font-size: calc(var(--z, 1) * 1.6vw); color: var(--muted); font-weight: 500; margin-top: calc(var(--z, 1) * .4vh); }
+  .count.today .num b { font-size: calc(var(--z, 1) * 3.4vw); }
+  .people { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--z, 1) * 1.6vw); align-content: center; }
+  .people.cols1 { grid-template-columns: minmax(0, 70%); justify-content: center; }
+  .person { display: flex; align-items: center; gap: calc(var(--z, 1) * 1.6vw); background: var(--tile); border-radius: calc(var(--z, 1) * 1.2vw); padding: calc(var(--z, 1) * 2.4vh) calc(var(--z, 1) * 1.8vw); }
+  .person .emoji { font-size: calc(var(--z, 1) * 4.4vw); }
+  .person .nm { font-size: calc(var(--z, 1) * 2.7vw); font-weight: 700; }
+  .person .wh { font-size: calc(var(--z, 1) * 1.7vw); color: var(--muted); margin-top: calc(var(--z, 1) * .4vh); }
+  .person.today { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)); }
+  .person.today .wh { color: var(--accent); font-weight: 600; }
+
+  .empty { flex: 1; display: grid; place-items: center; font-size: 2.4vw; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const params = new URLSearchParams(location.search);
+const RENDER = params.has('render');
+let data = null;
+
+// ---------- formatting ----------
+const fmtTime = d => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const fmtHour = d => new Date(d).toLocaleTimeString([], { hour: 'numeric' }).replace(' ', '').toLowerCase();
+const dayName = d => new Date(d).toLocaleDateString([], { weekday: 'long' });
+const shortDate = d => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
+function ago(d) {
+  if (!d) return '';
+  const m = Math.round((Date.now() - new Date(d)) / 60000);
+  if (m < 2) return 'just now';
+  if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
+  const days = Math.round(h / 24);
+  return days + (days === 1 ? ' day ago' : ' days ago');
+}
+function whenGame(d) {
+  const t = new Date(d), now = new Date();
+  const days = Math.round((new Date(t.toDateString()) - new Date(now.toDateString())) / 86400000);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days < 7 ? dayName(t) : t.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return { day, time: fmtTime(t) };
+}
+
+// NWS icon codes -> emoji
+function wxEmoji(code, isDay = true) {
+  const c = code || '';
+  if (/tornado/.test(c)) return '🌪️';
+  if (/hurricane|tropical/.test(c)) return '🌀';
+  if (/tsra/.test(c)) return '⛈️';
+  if (/blizzard|snow/.test(c)) return '🌨️';
+  if (/fzra|sleet|rain_snow|rain_sleet|rain_fzra|snow_fzra/.test(c)) return '🧊';
+  if (/rain_showers/.test(c)) return isDay ? '🌦️' : '🌧️';
+  if (/rain/.test(c)) return '🌧️';
+  if (/fog|haze|smoke|dust/.test(c)) return '🌫️';
+  if (/hot/.test(c)) return '🥵';
+  if (/cold/.test(c)) return '🥶';
+  if (/ovc/.test(c)) return '☁️';
+  if (/bkn/.test(c)) return isDay ? '🌥️' : '☁️';
+  if (/sct/.test(c)) return isDay ? '⛅' : '☁️';
+  if (/few/.test(c)) return isDay ? '🌤️' : '🌙';
+  if (/skc/.test(c)) return isDay ? '☀️' : '🌙';
+  if (/wind/.test(c)) return '💨';
+  return isDay ? '🌤️' : '🌙';
+}
+
+function header(label, extra) {
+  const place = data.place ? ' · ' + esc(data.place) : '';
+  return `<div class="top"><div class="label">${esc(label)}</div><div class="meta">${extra ?? fmtTime(new Date()) + place}</div></div>`;
+}
+function logo(side) {
+  return side.logo ? `<img src="${esc(side.logo)}" alt="">` : `<div class="logo-fallback">${esc(side.abbrev)}</div>`;
+}
+
+// ---------- cards ----------
+const cards = {
+  clock() {
+    const now = new Date();
+    const [t, ampm] = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).split(' ');
+    const w = data.weather?.now;
+    const wx = w ? `<div class="wx"><span class="emoji">${wxEmoji(w.icon, w.isDay)}</span><b>${w.temp}°</b> ${esc(w.text)}${data.place ? ' in ' + esc(data.place.split(',')[0]) : ''}</div>` : '';
+    return `<div class="card clock"><div><span class="time">${esc(t)}</span><span class="ampm">${esc(ampm || '')}</span></div>
+      <div class="date">${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>${wx}</div>`;
+  },
+
+  weather() {
+    const w = data.weather; if (!w?.now) return null;
+    const n = w.now, periods = w.periods || [];
+    const day = periods.find(p => p.isDay), night = periods.find(p => !p.isDay);
+    const first = periods[0];
+    const hi = periods[0]?.isDay ? `High ${periods[0].temp}°` : '';
+    const lo = night ? `Low ${night.temp}°` : '';
+    const facts = [
+      n.feelsLike != null && n.feelsLike !== n.temp ? ['Feels like', n.feelsLike + '°'] : null,
+      n.windMph != null ? ['Wind', n.windMph + ' mph'] : (w.hours[0]?.wind ? ['Wind', w.hours[0].wind] : null),
+      n.humidity != null ? ['Humidity', n.humidity + '%'] : null,
+    ].filter(Boolean);
+    const hours = (w.hours || []).filter((h, i) => i > 0 && i % 2 === 1).slice(0, 8);
+    return `<div class="card">${header('Weather now')}
+      <div class="wnow grow">
+        <div>
+          <div class="big"><span class="emoji">${wxEmoji(n.icon, n.isDay)}</span><span class="temp">${n.temp}°</span></div>
+          <div class="cond">${esc(n.text)}</div>
+          <div class="facts">${facts.map(f => `<div>${f[0]}<b>${esc(f[1])}</b></div>`).join('')}</div>
+        </div>
+        <div class="today">
+          <div class="hl">${esc(first?.name || 'Today')}${hi || lo ? ': ' : ''}${[hi, first?.isDay ? lo : (first ? 'Low ' + first.temp + '°' : '')].filter(Boolean).join(' · ')}</div>
+          <p>${esc((first?.detail || '').slice(0, 260))}</p>
+        </div>
+      </div>
+      <div class="hours">${hours.map(h => `<div class="hour"><div class="t">${fmtHour(h.time)}</div>
+        <div class="emoji">${wxEmoji(h.icon, h.isDay)}</div><div class="v">${h.temp}°</div>
+        <div class="p">${h.precip ? '💧 ' + h.precip + '%' : ''}</div></div>`).join('')}</div>
+    </div>`;
+  },
+
+  forecast() {
+    const ps = data.weather?.periods || []; if (!ps.length) return null;
+    const days = [];
+    for (let i = 0; i < ps.length && days.length < 7; i++) {
+      const p = ps[i];
+      if (p.isDay) {
+        const night = ps[i + 1] && !ps[i + 1].isDay ? ps[i + 1] : null;
+        days.push({ name: days.length === 0 ? 'Today' : new Date(p.start).toLocaleDateString([], { weekday: 'short' }), date: shortDate(p.start),
+          hi: p.temp, lo: night?.temp, icon: p.icon, isDay: true, precip: Math.max(p.precip || 0, night?.precip || 0), short: p.short });
+        if (night) i++;
+      } else if (days.length === 0) {
+        days.push({ name: 'Tonight', date: shortDate(p.start), hi: null, lo: p.temp, icon: p.icon, isDay: false, precip: p.precip, short: p.short });
+      }
+    }
+    return `<div class="card">${header('7-day forecast')}
+      <div class="days grow">${days.map(d => `<div class="day"><div class="n">${esc(d.name)}</div><div class="d">${esc(d.date)}</div>
+        <div class="emoji">${wxEmoji(d.icon, d.isDay)}</div>
+        <div class="hi">${d.hi != null ? d.hi + '°' : '&nbsp;'}</div><div class="lo">${d.lo != null ? d.lo + '°' : ''}</div>
+        <div class="p">${d.precip ? '💧 ' + d.precip + '%' : ''}</div><div class="s">${esc(d.short)}</div></div>`).join('')}</div></div>`;
+  },
+
+  alerts() {
+    const list = data.alerts || []; if (!list.length) return null;
+    const a = list[0];
+    const warning = /warning|emergency/i.test(a.event);
+    const until = a.ends ? 'Until ' + fmtTime(a.ends) + (new Date(a.ends).toDateString() !== new Date().toDateString() ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'long' }) : '') : '';
+    const icon = /tornado/i.test(a.event) ? '🌪️' : /thunder/i.test(a.event) ? '⛈️' : /flood/i.test(a.event) ? '🌊' : /winter|snow|ice|blizzard|freez/i.test(a.event) ? '🌨️' : /heat/i.test(a.event) ? '🥵' : /wind/i.test(a.event) ? '💨' : '⚠️';
+    const more = list.slice(1).map(x => x.event);
+    return `<div class="card alert ${warning ? '' : 'watch'}">${header('Weather alert')}
+      <div class="ev"><span class="emoji">${icon}</span>${esc(a.event)}</div>
+      ${until ? `<div class="until">${esc(until)}</div>` : ''}
+      <div class="desc">${esc(a.description.slice(0, 380))}${a.description.length > 380 ? '…' : ''}</div>
+      ${a.instruction ? `<div class="instr">${esc(a.instruction.slice(0, 260))}${a.instruction.length > 260 ? '…' : ''}</div>` : ''}
+      ${more.length ? `<div class="more">Also in effect: ${esc(more.join(', '))}</div>` : ''}</div>`;
+  },
+
+  news() { return newsCard('National news', data.news); },
+  localnews() { return newsCard('Local news', data.localNews); },
+
+  scores() {
+    const games = data.scores || []; if (!games.length) return null;
+    const n = Math.min(games.length, 6);
+    const z = n === 1 ? 1.7 : n === 2 ? 1.35 : n <= 4 ? 1.15 : 1;
+    const cols = n === 1 ? 'cols1' : n >= 5 ? 'cols3' : '';
+    return `<div class="card">${header('Scores')}<div class="games grow ${cols}" style="--z:${z}">${games.slice(0, 6).map(g => {
+      const live = g.state === 'in';
+      const status = live ? g.detail : g.state === 'post' ? (g.detail || 'Final') + ' · ' + shortDate(g.date) : g.detail;
+      const side = (s, other) => `<div class="side ${g.state === 'post' && !s.winner && other.winner ? 'lost' : ''}">${logo(s)}
+        <div class="nm">${esc(s.name)}</div><div class="sc">${esc(s.score ?? '')}</div></div>`;
+      return `<div class="game"><div class="lg"><span>${esc(g.league)}</span><span class="st ${live ? 'live' : ''}">${live ? '● ' : ''}${esc(status)}</span></div>
+        ${side(g.away, g.home)}${side(g.home, g.away)}</div>`;
+    }).join('')}</div></div>`;
+  },
+
+  schedule() {
+    const games = data.upcoming || []; if (!games.length) return null;
+    const n = Math.min(games.length, 5);
+    return `<div class="card">${header('Coming up')}<div class="sched grow" style="--z:${n <= 2 ? 1.35 : n === 3 ? 1.2 : n === 4 ? 1.08 : 1}">${games.slice(0, 5).map(g => {
+      const w = whenGame(g.date);
+      return `<div class="row"><div class="when">${esc(w.day)}<span>${esc(w.time)}</span></div>
+        <div class="match">${logo(g.away)}<span>${esc(g.away.name)}</span><span class="vs">at</span>${logo(g.home)}<span>${esc(g.home.name)}</span></div>
+        <div class="tv">${esc(g.league)}${g.tv ? '<br>' + esc(g.tv) : ''}</div></div>`;
+    }).join('')}</div></div>`;
+  },
+
+  quote() {
+    const q = data.quote; if (!q) return null;
+    return `<div class="card quote"><div class="top" style="position:absolute;top:4.2vh;left:4.2vw;right:4.2vw"><div class="label">Quote of the day</div><div class="meta">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
+      <div class="mark">“</div><div class="q ${q.text.length > 110 ? 'long' : ''}">${esc(q.text)}</div>${q.author ? `<div class="a">${esc(q.author)}</div>` : ''}</div>`;
+  },
+
+  countdowns() {
+    const list = data.countdowns ? [...data.countdowns] : []; if (!list.length) return null;
+    const n = list.length;
+    return `<div class="card">${header('Countdowns')}<div class="counts grow" style="--z:${n <= 2 ? 1.35 : n === 3 ? 1.15 : 1}">${list.map(c => `<div class="count ${c.days === 0 ? 'today' : ''}">
+      <div class="num">${c.days === 0 ? '<b>Today!</b>' : `<b>${c.days}</b><span>${c.days === 1 ? 'day' : 'days'}</span>`}</div>
+      <div class="what">${esc(c.title)}<span>${new Date(c.date + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</span></div></div>`).join('')}</div></div>`;
+  },
+
+  celebrations() {
+    const list = data.celebrations ? [...data.celebrations] : []; if (!list.length) return null;
+    const n = list.length;
+    const z = n <= 2 ? 1.45 : n <= 3 ? 1.25 : n <= 4 ? 1.15 : 1;
+    return `<div class="card">${header('Celebrations this week')}<div class="people grow ${n <= 3 ? 'cols1' : ''}" style="--z:${z}">${list.map(p => {
+      const bday = p.kind === 'birthday';
+      const when = p.days === 0 ? 'Today!' : p.days === 1 ? 'Tomorrow' : dayName(p.date + 'T12:00');
+      const what = bday ? 'Happy birthday' : `${p.years ? p.years + (p.years === 1 ? ' year' : ' years') : 'Work anniversary'}`;
+      return `<div class="person ${p.days === 0 ? 'today' : ''}"><span class="emoji">${bday ? '🎂' : '🎉'}</span>
+        <div><div class="nm">${esc(p.name)}</div><div class="wh">${esc(what)} · ${esc(when)}</div></div></div>`;
+    }).join('')}</div></div>`;
+  },
+};
+
+function newsCard(label, list) {
+  if (!list?.length) return null;
+  const sources = [...new Set(list.map(s => s.source))];
+  return `<div class="card">${header(label, sources.length === 1 ? esc(sources[0]) + ' · ' + fmtTime(new Date()) : undefined)}
+    <div class="news grow">${list.slice(0, 6).map(s => `<div class="story"><div class="h">${esc(s.title)}</div>
+      <div class="w">${sources.length > 1 ? esc(s.source) + ' · ' : ''}${ago(s.published)}</div></div>`).join('')}</div></div>`;
+}
+
+// ---------- drawing ----------
+async function loadData() {
+  const r = await fetch('/live/data', { cache: 'no-store' });
+  if (!r.ok) throw new Error('data ' + r.status);
+  data = await r.json();
+  applyTheme();
+}
+function applyTheme() {
+  const q = new URLSearchParams(location.search);
+  const theme = q.get('theme') || data?.theme || 'navy';
+  const accent = q.get('accent') ? '#' + q.get('accent').replace('#', '') : data?.accent;
+  document.documentElement.dataset.theme = theme;
+  if (/^#[0-9a-f]{6}$/i.test(accent || '')) document.documentElement.style.setProperty('--accent', accent);
+  else document.documentElement.style.removeProperty('--accent');
+}
+
+function waitForImages(timeoutMs) {
+  const imgs = [...document.images].filter(i => !i.complete);
+  return Promise.race([
+    Promise.all(imgs.map(i => new Promise(res => { i.onload = i.onerror = res; }))),
+    new Promise(res => setTimeout(res, timeoutMs)),
+  ]);
+}
+
+function draw(name) {
+  let html = null;
+  try { html = (cards[name] || cards.clock)(); } catch (e) { console.error(e); }
+  $('#root').innerHTML = html || cards.clock();
+  // Lists drop their last items rather than run off the bottom (into the ticker).
+  document.querySelectorAll('.grow').forEach(box => {
+    while (box.scrollHeight > box.clientHeight + 2 && box.children.length > 1) box.lastElementChild.remove();
+  });
+  // Swap broken logos for the team's initials.
+  document.querySelectorAll('img').forEach(img => img.addEventListener('error', () => {
+    const d = document.createElement('div'); d.className = 'logo-fallback'; img.replaceWith(d);
+  }));
+}
+
+// Called by SlideWall's renderer; it waits for cardDone before taking the picture.
+window.showCard = async name => {
+  window.cardDone = false;
+  try { await loadData(); } catch (e) { console.error(e); }
+  if (!data) data = { place: '' };
+  draw(name);
+  await document.fonts.ready;
+  await waitForImages(4000);
+  requestAnimationFrame(() => requestAnimationFrame(() => { window.cardDone = true; }));
+};
+
+// Opened in a normal browser: show one card (?card=weather) or cycle through them all.
+if (!RENDER) {
+  const only = params.get('card');
+  const order = Object.keys(cards);
+  let i = 0;
+  const next = async () => {
+    await loadData().catch(() => {});
+    if (!data) data = { place: '' };
+    if (only) { draw(only); return; }
+    for (let tries = 0; tries < order.length; tries++) {
+      const name = order[i++ % order.length];
+      if (cards[name]()) { draw(name); break; }
+    }
+  };
+  next();
+  setInterval(next, only ? 30000 : 10000);
+}
+</script>
+</body>
+</html>

@@ -18,6 +18,25 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
 |---|---|
 | ![Asking where a new slideshow should show](docs/screenshots/upload-ask.png) | ![The Show on menu in the slideshow library](docs/screenshots/library.png) |
 
+## Live info screen
+
+Any screen can show **Live info** instead of a slideshow (pick it in the screen's dropdown). It takes turns through cards, like slides, and skips any card with nothing to show:
+
+- clock and date, current weather with the next few hours, 7-day forecast, and active weather alerts
+- national headlines (NPR) and local headlines from any news sites' RSS feeds you add
+- scores and upcoming games for the teams you pick (NFL, NBA, MLB, NHL, WNBA, MLS and college)
+- a quote of the day (built-in list, your own, or both)
+- optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
+
+Everything is set under **Live info screen** on the web page: zip code, which cards, seconds per card, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color.
+
+Two extras work on every screen, not just Live info ones:
+
+- **Scrolling message:** a line of text along the bottom of the screens ("Inventory due Friday"). It can be shown on every screen or only on Live info screens.
+- **Severe weather takeover:** during a tornado, severe thunderstorm, flash flood or similar short-term warning for your zip code, every screen shows the warning until it ends (unless the screens are paused). Can be turned off.
+
+No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), zip codes from zippopotam.us, and scores from ESPN's public scoreboard feed. That feed is unofficial and could change; if it does, the sports cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
+
 ## How it stays running
 
 | Problem | What happens |
@@ -67,6 +86,7 @@ To **remove** it, run `C:\SlideWall\uninstall.ps1` as administrator (add `-Remov
 C:\SlideWall\SlideWall.exe      the program (self-contained, no .NET install needed)
 C:\SlideWall\data\state.json    settings, assignments, password hash
 C:\SlideWall\data\decks\<id>\   uploaded file + converted slide images
+C:\SlideWall\data\live\         the current Live info card pictures
 C:\SlideWall\data\logs\         daily logs, kept 14 days (also under "Activity log" on the web page)
 C:\SlideWall\data\running.txt    present while SlideWall runs; left behind means the last run didn't end cleanly
 C:\SlideWall\SlideWall.exe.previous  the version from before the last update (for "Go back")

@@ -48,6 +48,8 @@ public sealed class AppState
     public string? LastUpdateResult { get; set; }
     /// <summary>Set after "go back to the last version": don't reinstall this version (or older) automatically.</summary>
     public string? SkipVersion { get; set; }
+    /// <summary>Settings for the "Live info" screen (weather, news, scores...).</summary>
+    public LiveSettings Live { get; set; } = new();
 
     public bool IsPaused(DateTime utcNow) => Paused && (ResumeAtUtc == null || utcNow < ResumeAtUtc);
 }

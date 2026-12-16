@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,6 +20,11 @@ public sealed class PlayerWindow : Window
     readonly TextBlock _identifyText;
     readonly Border _hintBar;
     readonly DispatcherTimer _hintTimer;
+    readonly Border _tickerBand;
+    readonly Canvas _tickerCanvas;
+    readonly TextBlock _tickerText;
+    readonly TranslateTransform _tickerMove = new();
+    string? _ticker;
     bool _aOnTop;
     Point? _lastMouse;
     DateTime _identifyUntilUtc;
@@ -96,10 +101,32 @@ public sealed class PlayerWindow : Window
             },
         };
 
+        // Announcement ticker along the bottom (optional, set on the control page).
+        _tickerText = new TextBlock
+        {
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.SemiBold,
+            FontFamily = new FontFamily("Segoe UI"),
+            RenderTransform = _tickerMove,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _tickerCanvas = new Canvas { ClipToBounds = true, Children = { _tickerText } };
+        _tickerBand = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(235, 12, 22, 40)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+            BorderThickness = new Thickness(0, 4, 0, 0),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Child = _tickerCanvas,
+            Visibility = Visibility.Collapsed,
+        };
+
         // The two slide images swap between z-index 0 and 1 while cross-fading; overlays sit above both.
+        Panel.SetZIndex(_tickerBand, 5);
         Panel.SetZIndex(_identifyBox, 10);
         Panel.SetZIndex(_hintBar, 11);
-        Content = new Grid { Children = { _imgA, _imgB, _identifyBox, _hintBar } };
+        Content = new Grid { Children = { _imgA, _imgB, _tickerBand, _identifyBox, _hintBar } };
+        SizeChanged += (_, _) => RestartTicker();
 
         _hintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _hintTimer.Tick += (_, _) => HideHint();
@@ -197,6 +224,38 @@ public sealed class PlayerWindow : Window
         CurrentPath = null;
         _imgA.Source = null;
         _imgB.Source = null;
+    }
+
+    /// <summary>Scrolling message along the bottom of the screen (null = none).</summary>
+    public void SetTicker(string? text)
+    {
+        if (text == _ticker) return;
+        _ticker = text;
+        RestartTicker();
+    }
+
+    void RestartTicker()
+    {
+        _tickerMove.BeginAnimation(TranslateTransform.XProperty, null);
+        if (string.IsNullOrEmpty(_ticker) || ActualHeight <= 0)
+        {
+            _tickerBand.Visibility = Visibility.Collapsed;
+            return;
+        }
+        double band = Math.Round(ActualHeight * 0.075);
+        _tickerBand.Height = band;
+        _tickerBand.Visibility = Visibility.Visible;
+        _tickerText.FontSize = band * 0.5;
+        _tickerText.Text = _ticker;
+        _tickerText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double textW = _tickerText.DesiredSize.Width, width = ActualWidth;
+        Canvas.SetTop(_tickerText, (band - 4 - _tickerText.DesiredSize.Height) / 2);
+        double pxPerSecond = Math.Max(60, width / 11);   // crosses the screen in about 11 seconds
+        var anim = new DoubleAnimation(width, -textW, TimeSpan.FromSeconds((width + textW) / pxPerSecond))
+        {
+            RepeatBehavior = RepeatBehavior.Forever,
+        };
+        _tickerMove.BeginAnimation(TranslateTransform.XProperty, anim);
     }
 
     /// <summary>Show a big monitor number so people can tell which screen is which.</summary>

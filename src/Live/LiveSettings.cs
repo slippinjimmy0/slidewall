@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace SlideWall;
+
+/// <summary>Everything the "Live info" screen needs. Saved in state.json on the display PC only.</summary>
+public sealed class LiveSettings
+{
+    /// <summary>Choosing this id for a screen (instead of a slideshow id) shows the Live info cards.</summary>
+    public const string ScreenId = "live";
+
+    public string Zip { get; set; } = "";
+    public double? Lat { get; set; }
+    public double? Lon { get; set; }
+    /// <summary>"City, ST" for the zip code.</summary>
+    public string Place { get; set; } = "";
+
+    public int SecondsPerCard { get; set; } = 12;
+    /// <summary>Color theme for the cards: navy, charcoal, light, forest or burgundy.</summary>
+    public string Theme { get; set; } = "navy";
+    /// <summary>Optional accent color (#rrggbb) that overrides the theme's.</summary>
+    public string Accent { get; set; } = "";
+    /// <summary>Card key to on/off. Cards missing here use their default.</summary>
+    public Dictionary<string, bool> Cards { get; set; } = new();
+
+    public List<FollowedTeam> Teams { get; set; } = new();
+    public List<NewsFeed> LocalNews { get; set; } = new();
+
+    public bool BuiltInQuotes { get; set; } = true;
+    /// <summary>One per line: "Quote — Author" (the author part is optional).</summary>
+    public List<string> MyQuotes { get; set; } = new();
+
+    public List<Countdown> Countdowns { get; set; } = new();
+    public List<Celebration> Celebrations { get; set; } = new();
+
+    public string TickerText { get; set; } = "";
+    public bool TickerOn { get; set; }
+    /// <summary>True: the message runs along the bottom of every screen. False: only on Live info screens.</summary>
+    public bool TickerEverywhere { get; set; } = true;
+
+    /// <summary>During a weather warning for this area, show it on every screen (not just Live info screens).</summary>
+    public bool AlertTakeover { get; set; } = true;
+
+    public bool IsOn(string card) => Cards.TryGetValue(card, out var on) ? on : LiveCards.All.First(c => c.Key == card).OnByDefault;
+}
+
+public sealed class FollowedTeam
+{
+    /// <summary>ESPN sport/league path, e.g. "basketball/nba".</summary>
+    public string League { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Abbrev { get; set; } = "";
+    public string Logo { get; set; } = "";
+    public string Color { get; set; } = "";
+}
+
+public sealed class NewsFeed
+{
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+}
+
+public sealed class Countdown
+{
+    public string Title { get; set; } = "";
+    /// <summary>yyyy-MM-dd</summary>
+    public string Date { get; set; } = "";
+}
+
+public sealed class Celebration
+{
+    public string Name { get; set; } = "";
+    /// <summary>"birthday" or "anniversary"</summary>
+    public string Kind { get; set; } = "birthday";
+    public int Month { get; set; }
+    public int Day { get; set; }
+    /// <summary>Optional: start year for work anniversaries ("5 years").</summary>
+    public int? Year { get; set; }
+}
+
+public sealed record LiveCard(string Key, string Title, string Description, bool OnByDefault);
+
+public static class LiveCards
+{
+    /// <summary>Every card, in the order they're shown.</summary>
+    public static readonly LiveCard[] All =
+    {
+        new("clock", "Clock", "Big time and date", true),
+        new("weather", "Weather now", "Current conditions and the next few hours", true),
+        new("forecast", "7-day forecast", "The week ahead", true),
+        new("alerts", "Weather alerts", "Watches and warnings for your area (only shows when there are any)", true),
+        new("news", "National news", "Top headlines from NPR", true),
+        new("localnews", "Local news", "Headlines from the local news sites you add below", true),
+        new("scores", "Scores", "Recent and live scores for your teams", true),
+        new("schedule", "Coming up", "Your teams' next games", true),
+        new("quote", "Quote of the day", "A new quote every day", true),
+        new("countdowns", "Countdowns", "Days left until the events you add", false),
+        new("celebrations", "Birthdays & anniversaries", "Shows during the week of each one", false),
+    };
+}
+
+/// <summary>Sports leagues offered in the team picker (ESPN paths).</summary>
+public static class LiveLeagues
+{
+    public static readonly (string Path, string Name)[] All =
+    {
+        ("football/nfl", "NFL"),
+        ("basketball/nba", "NBA"),
+        ("baseball/mlb", "MLB"),
+        ("hockey/nhl", "NHL"),
+        ("basketball/wnba", "WNBA"),
+        ("football/college-football", "College football"),
+        ("basketball/mens-college-basketball", "Men's college basketball"),
+        ("basketball/womens-college-basketball", "Women's college basketball"),
+        ("baseball/college-baseball", "College baseball"),
+        ("soccer/usa.1", "MLS"),
+    };
+
+    public static bool IsKnown(string path) => All.Any(l => l.Path == path);
+}

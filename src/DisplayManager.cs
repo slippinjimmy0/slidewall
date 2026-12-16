@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -22,6 +23,8 @@ public sealed class DisplayManager
     readonly Store _store;
     readonly bool _testMode;
     readonly int _port;
+    readonly LiveData _liveData;
+    LiveRenderer? _live;
     readonly List<PlayerWindow> _windows = new();
     Dispatcher _ui = null!;
     DispatcherTimer _timer = null!;
@@ -34,9 +37,11 @@ public sealed class DisplayManager
 
     public DateTime LastHeartbeatUtc { get; private set; } = DateTime.UtcNow;
     public IReadOnlyList<MonitorInfo> Monitors => _monitors;
+    public LiveRenderer? Live => _live;
 
-    public DisplayManager(Store store, bool testMode, int port)
+    public DisplayManager(Store store, bool testMode, int port, LiveData liveData)
     {
+        _liveData = liveData;
         _store = store;
         _testMode = testMode;
         _port = port;
@@ -45,6 +50,7 @@ public sealed class DisplayManager
     public void Start()
     {
         _ui = Dispatcher.CurrentDispatcher;
+        _live = new LiveRenderer(_store, _liveData, _port);
         RebuildWindows();
         SetupTray();
         SetupHotkey();
@@ -148,6 +154,14 @@ public sealed class DisplayManager
             }
         }
 
+        try
+        {
+            bool liveWanted = state.Assignments.Values.Any(v => v == LiveSettings.ScreenId)
+                              || (state.Live.AlertTakeover && _liveData.HasTakeoverAlert);
+            _live?.Tick(state, liveWanted);
+        }
+        catch (Exception ex) { Log.Error("Live info tick failed", ex); }
+
         Refresh(state);
 
         // Every 30 s: push windows back on top / into place in case something moved them.
@@ -163,27 +177,41 @@ public sealed class DisplayManager
     {
         var now = DateTime.UtcNow;
         bool paused = state.IsPaused(now);
+        var live = state.Live;
+        // A tornado (or similar) warning goes on every screen, not just the Live info ones.
+        string? alertPath = live.AlertTakeover && _liveData.HasTakeoverAlert ? _live?.PathFor("alerts") : null;
+        string? livePath = null;
+        if (_live != null && state.Assignments.Values.Any(v => v == LiveSettings.ScreenId))
+            livePath = _live.PathFor(_live.CurrentCard(state, now));
+        string ticker = live.TickerOn ? live.TickerText.Trim() : "";
+
         foreach (var w in _windows)
         {
             try
             {
                 state.Assignments.TryGetValue(w.Monitor.Number, out var deckId);
-                var deck = deckId == null ? null : state.Decks.FirstOrDefault(d => d.Id == deckId);
+                bool isLive = deckId == LiveSettings.ScreenId;
+                var deck = deckId == null || isLive ? null : state.Decks.FirstOrDefault(d => d.Id == deckId);
                 bool hasSlides = deck is { Version: > 0, SlideCount: > 0 };
+                w.SetTicker(ticker != "" && (live.TickerEverywhere || isLive) ? ticker : null);
+
+                // What this screen should draw: a warning, a Live info card, or a slide.
+                string? path = alertPath
+                    ?? (isLive ? livePath ?? (w.CurrentPath != null && w.CurrentPath.StartsWith(Path.Combine(_store.DataDir, "live")) ? w.CurrentPath : null)
+                    : hasSlides ? _store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1) : null);
 
                 if (w.Identifying)
                 {
-                    if (hasSlides) w.ShowSlide(_store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1));
+                    if (path != null) w.ShowSlide(path);
                     w.SetVisible(true);
                     continue;
                 }
-                if (paused || !hasSlides)
+                if (paused || path == null)
                 {
                     w.SetVisible(false);
                     w.ClearSlide();
                     continue;
                 }
-                var path = _store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1);
                 if (w.ShowSlide(path)) w.SetVisible(true);
             }
             catch (Exception ex)
