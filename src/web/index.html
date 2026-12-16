@@ -1050,6 +1050,8 @@ function renderLive() {
           <button class="btn small" data-radar-move="0,-1" title="Show more to the north">↑</button><button class="btn small" data-radar-move="0,1" title="Show more to the south">↓</button>
           <button class="btn small" data-radar-move="-1,0" title="Show more to the west">←</button><button class="btn small" data-radar-move="1,0" title="Show more to the east">→</button>
           ${L.radarZoomSteps || L.radarMoveX || L.radarMoveY ? '<button class="btn small" data-radar-move="reset">Back to the start</button>' : ''}</div>
+        <div class="fl">Show</div>
+        <div class="row"><label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" data-pl="radar" style="width:auto" ${L.placesOnRadar !== false ? 'checked' : ''}> Your locations${(L.places || []).length ? '' : ' (none added yet)'}</label></div>
       </div>
       <p class="hint">"Only show when there's rain, snow or a weather alert" (on the Radar's picture under Cards) checks the area shown here.</p>
       <div class="traf-prev"><iframe tabindex="-1" src="/live/?card=radar&framed=1&thumb=1" title="Radar map preview"></iframe></div>`)}
@@ -1109,7 +1111,8 @@ function renderLive() {
           <div class="row">
             <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafClosed" style="width:auto" ${L.trafficClosures ? 'checked' : ''}> Road closures</label>
             <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafLegend" style="width:auto" ${L.trafficLegend !== false ? 'checked' : ''}> Color key</label>
-            <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafDot" style="width:auto" ${L.trafficHomeDot !== false ? 'checked' : ''}> Your location dot</label></div>
+            <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafDot" style="width:auto" ${L.trafficHomeDot !== false ? 'checked' : ''}> Your location dot</label>
+            <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" data-pl="traffic" style="width:auto" ${L.placesOnTraffic !== false ? 'checked' : ''}> Your locations${(L.places || []).length ? '' : ' (none added yet)'}</label></div>
         </div>
         <div class="traf-prev"><iframe tabindex="-1" src="/live/?card=traffic&framed=1&thumb=1&sample=1" title="Traffic map preview"></iframe></div>`
       : `<p class="hint">Traffic data comes from TomTom, which needs a free key (no credit card). It takes about two minutes:</p>
@@ -1362,6 +1365,10 @@ $('#liveBody').addEventListener('change', async e => {
       toast(r.missed.length ? `${r.found} on the map, ${r.missed.length} not found` : `All ${r.found} are on the map`);
     } catch (err) { toast(err.message); }
     return;
+  }
+  if (t.dataset.pl === 'radar' || t.dataset.pl === 'traffic') {
+    if (t.dataset.pl === 'radar') L.placesOnRadar = t.checked; else L.placesOnTraffic = t.checked;
+    return saveLive((t.checked ? 'Locations shown on ' : 'Locations hidden on ') + (t.dataset.pl === 'radar' ? 'the Radar' : 'Traffic'));
   }
   if (t.id === 'livePlRadar') { L.placesOnRadar = t.checked; return saveLive(t.checked ? 'Locations shown on the Radar' : 'Locations hidden on the Radar'); }
   if (t.id === 'livePlTraffic') { L.placesOnTraffic = t.checked; return saveLive(t.checked ? 'Locations shown on Traffic' : 'Locations hidden on Traffic'); }
