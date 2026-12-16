@@ -1052,7 +1052,9 @@ function renderLive() {
       <div class="row"><input id="liveBlockWord" placeholder="Word or phrase (e.g. shooting)" maxlength="60" style="width:260px">
         <button class="btn small" id="liveBlockAdd">Add</button></div>`)}
     ${sec('traffic', 'Traffic', L.trafficKey ? ['traffic'] : [], L.trafficKey ? 'TomTom key added' : '<span class="warn">Needs a free TomTom key</span>', `
-      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes and slowdowns. It checks every 3 minutes at weekday rush hours, every 10 minutes the rest of the day, and every 30 minutes overnight.</p>
+      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes and slowdowns. It checks every 8 minutes at weekday rush hours, every 30 minutes the rest of the day (45 on weekends), and every 2 hours overnight, to stay inside TomTom's free monthly allowance.</p>
+        ${live.trafficUsage ? `<p class="hint">This month: <b style="color:var(--text)">${live.trafficUsage.checks.toLocaleString()}</b> of ${live.trafficUsage.checkLimit.toLocaleString()} traffic checks, about <b style="color:var(--text)">${live.trafficUsage.tiles.toLocaleString()}</b> of ${live.trafficUsage.tileLimit.toLocaleString()} map pictures.
+          ${live.trafficUsage.paused ? '<span class="warn">Close to the free limit, so the Traffic card is paused until the 1st.</span>' : ''}</p>` : ''}
         <div class="row"><span>Key: <code>${esc(L.trafficKey.slice(0, 4))}…${esc(L.trafficKey.slice(-4))}</code></span>
           <button class="btn small" id="liveTrafficDel">Remove key</button> ${peek('/live/?card=traffic')}</div>
         <div class="row">Map ${pickList('liveTrafArea', [['metro','Whole metro area (default)'],['close','Closer in']], L.trafficArea || 'metro')}

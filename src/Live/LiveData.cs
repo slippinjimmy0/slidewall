@@ -77,14 +77,53 @@ public sealed class LiveData
     /// TomTom each time) isn't redrawn just because the weather or news changed.</summary>
     public int TrafficVersion { get; private set; }
 
-    /// <summary>How often to ask TomTom for traffic: often at rush hour, rarely overnight (local time).</summary>
+    /// <summary>How often to ask TomTom for traffic (local time). TomTom's free plan allows 2,500 incident checks a MONTH,
+    /// so: every 8 minutes at weekday rush hours, 30 in the daytime, 45 on weekend days, 2 hours overnight.
+    /// About 76 a weekday and 27 a weekend day: roughly 1,900 a month.</summary>
     public static TimeSpan TrafficEvery(DateTime local)
     {
         double h = local.Hour + local.Minute / 60.0;
         bool weekday = local.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
-        if (h < 5 || h >= 22) return TimeSpan.FromMinutes(30);                                   // night
-        if (weekday && ((h >= 6 && h < 9.5) || (h >= 15.5 && h < 19))) return TimeSpan.FromMinutes(3);   // rush hours
-        return TimeSpan.FromMinutes(10);
+        if (h < 5 || h >= 22) return TimeSpan.FromMinutes(120);                                  // night
+        if (!weekday) return TimeSpan.FromMinutes(45);
+        if ((h >= 6 && h < 9.5) || (h >= 15.5 && h < 19)) return TimeSpan.FromMinutes(8);      // rush hours
+        return TimeSpan.FromMinutes(30);
+    }
+
+    // ---- this month's TomTom use, counted here so the free plan never runs out ----
+    public const int TrafficCheckLimit = 2500, TrafficTileLimit = 200_000;
+    const int CheckStop = 2350, TileStop = 185_000;   // stop a little short, for the control page's previews and key checks
+    sealed class TrafficUse { public string Month { get; set; } = ""; public int Checks { get; set; } public int Tiles { get; set; } }
+    TrafficUse? _use;
+    string UsePath => System.IO.Path.Combine(_store.DataDir, "traffic-usage.json");
+    TrafficUse Use()
+    {
+        string month = DateTime.Now.ToString("yyyy-MM");
+        if (_use == null)
+            try { _use = System.Text.Json.JsonSerializer.Deserialize<TrafficUse>(System.IO.File.ReadAllText(UsePath)); } catch { }
+        if (_use == null || _use.Month != month) _use = new TrafficUse { Month = month };
+        return _use;
+    }
+    void SaveUse() { try { System.IO.File.WriteAllText(UsePath, System.Text.Json.JsonSerializer.Serialize(_use)); } catch { } }
+    /// <summary>This month's counts: traffic checks and map pictures (each kind: road map and speeds).</summary>
+    public (int Checks, int Tiles) TrafficUsage { get { lock (_gate) { var u = Use(); return (u.Checks, u.Tiles); } } }
+    /// <summary>True once this month's use is close to TomTom's free limits: the Traffic card waits until the 1st.</summary>
+    public bool TrafficPaused { get { var (c, t) = TrafficUsage; return c >= CheckStop || t >= TileStop; } }
+    /// <summary>Called each time the Traffic card is drawn: counts the map pictures it loaded (each tile has a road map and a speeds layer).</summary>
+    public void CountTrafficDraw(LiveSettings live)
+    {
+        if (live.Lat is not double la || live.Lon is not double lo) return;
+        int n = TrafficTiles(la, lo, live.TrafficZoom, live.TrafficHomeX, live.TrafficHomeY);
+        lock (_gate) { Use().Tiles += n; SaveUse(); }
+    }
+    /// <summary>How many 512-pixel tiles cover the card (same sums as live.html).</summary>
+    public static int TrafficTiles(double lat, double lon, int zoom, double homeX, double homeY)
+    {
+        double world = 512 * Math.Pow(2, zoom);
+        double gx = (lon + 180) / 360 * world, gy = (1 - Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2 * world;
+        double left = gx - 1920 * homeX, top = gy - 1080 * homeY;
+        int cols = (int)(Math.Floor((left + 1919) / 512) - Math.Floor(left / 512) + 1), rows = (int)(Math.Floor((top + 1079) / 512) - Math.Floor(top / 512) + 1);
+        return cols * rows;
     }
 
     /// <summary>Is anyone using Live info? If not, nothing is fetched.</summary>
@@ -142,9 +181,10 @@ public sealed class LiveData
         // Traffic: crashes, closures and slowdowns while the card is on: every 3 minutes at rush hour, 10 in the day, 30 at night.
         string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc + "|" + live.TrafficZoom + "|" + live.TrafficMoveX + "," + live.TrafficMoveY : "";
         if (trafficKey != _trafficKey) { _trafficKey = trafficKey; _trafficAt = default; lock (_gate) _traffic = null; Changed(); TrafficVersion++; }
-        if (trafficKey != "" && now - _trafficAt > TrafficEvery(DateTime.Now) - TimeSpan.FromSeconds(20))
+        if (trafficKey != "" && now - _trafficAt > TrafficEvery(DateTime.Now) - TimeSpan.FromSeconds(20) && !TrafficPaused)
         {
             _trafficAt = now;
+            lock (_gate) { Use().Checks++; SaveUse(); }
             await Try("traffic", async () =>
             {
                 var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value, live.TrafficZoom, live.TrafficHomeX, live.TrafficHomeY);
@@ -920,7 +960,7 @@ public sealed class LiveData
     public bool HasNews { get { var l = _store.Snapshot().Live; lock (_gate) return _news.Any(h => !l.IsBlocked(h.Title, h.Summary)); } }
     public bool HasLocalNews { get { var l = _store.Snapshot().Live; lock (_gate) return _localNews.Any(h => !l.IsBlocked(h.Title, h.Summary)); } }
     public bool HasWeather { get { lock (_gate) return _weather != null; } }
-    public bool HasTraffic { get { lock (_gate) return _traffic != null; } }
+    public bool HasTraffic { get { if (TrafficPaused) return false; lock (_gate) return _traffic != null; } }
     public bool HasHistory { get { lock (_gate) return _history.Count > 0 && _historyDay == DateTime.Today.ToString("yyyyMMdd"); } }
     public bool HasMarkets { get { lock (_gate) return _indices.Count > 0; } }
     public bool HasStocks { get { lock (_gate) return _stocks.Count > 0; } }

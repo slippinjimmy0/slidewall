@@ -642,6 +642,7 @@ public static class WebServer
                 themes = Themes.All.Concat(s.Live.LogoPalette != null ? new[] { s.Live.LogoPalette } : Array.Empty<Palette>())
                     .Select(p => new { key = p.Key, name = p.Name, light = p.Light, bg1 = p.Bg1, bg2 = p.Bg2, ink = p.Ink, accent = p.Accent }),
                 themeNow = Themes.KeyNow(s.Live, DateTime.UtcNow),
+                trafficUsage = new { checks = liveData.TrafficUsage.Checks, tiles = liveData.TrafficUsage.Tiles, checkLimit = LiveData.TrafficCheckLimit, tileLimit = LiveData.TrafficTileLimit, paused = liveData.TrafficPaused },
                 leagues = LiveLeagues.All.Select(l => new { path = l.Path, name = l.Name }),
                 newsSources = NationalNews.All.Select(n => new { key = n.Key, name = n.Name, kind = n.Kind }),
                 showingNow = displays.Live?.ActiveCards(s),

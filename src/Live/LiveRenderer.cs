@@ -261,6 +261,7 @@ public sealed class LiveRenderer
             }
             var old = _done.TryGetValue(card, out var prev) ? prev.Frames : null;
             _done[card] = new Rendered(paths[^1], DateTime.UtcNow, version, DateTime.Today.ToString("yyyyMMdd"), paths);
+            if (card == "traffic") _data.CountTrafficDraw(_store.Snapshot().Live);
             if (old != null)
             {
                 // Delete the old pictures a little later, once the screens have moved on to the new ones.
