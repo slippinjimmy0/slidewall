@@ -53,8 +53,10 @@
   /* Company logo at the end of each card's title row */
   .tr { display: flex; align-items: center; gap: 1.4vw; }
   .hlogo { height: 4.2vh; max-width: 13vw; object-fit: contain; align-self: center; }
-  .hlogo.backing { background: #fff; padding: .5vh .6vw; border-radius: .6vw; height: 5.2vh; }
-  [data-tone=light] .hlogo.backing { background: #1d2330; }
+  /* A logo that would blend into the theme (white logo on a light theme, dark logo on a dark one) is shown
+     in one color instead: white on dark themes, near-black on light ones. Same shape, no box behind it. */
+  .hlogo.lift { filter: brightness(0) invert(1); opacity: .92; }
+  [data-tone=light] .hlogo.lift { filter: brightness(0); opacity: .82; }
   .card > img.cornerlogo.hlogo { position: absolute; top: 4.2vh; right: 4.2vw; z-index: 2; }
   /* Analog clock */
   .clock .face { height: 56vh; width: 56vh; }
@@ -510,12 +512,12 @@ function emojiFor(code, isDay = true) {
   return isDay ? '🌤️' : '🌙';
 }
 
-// The company logo (if turned on), with a backing when it would disappear into the theme (dark logo on a dark theme, light on light).
+// The company logo (if turned on). If it would disappear into the theme (dark logo on a dark theme, light on light), it's shown in one color.
 function logoImg(cls = '') {
   if (!data?.logo) return '';
   const light = document.documentElement.dataset.tone === 'light', b = data.logoBrightness ?? .5;
-  const backing = (!light && b < .5) || (light && b > .7);
-  return `<img class="hlogo ${backing ? 'backing' : ''} ${cls}" src="${esc(data.logo)}" alt="">`;
+  const lift = (!light && b < .4) || (light && b > .75);
+  return `<img class="hlogo ${lift ? 'lift' : ''} ${cls}" src="${esc(data.logo)}" alt="">`;
 }
 function header(label, extra, labelIsHtml) {
   const place = data.place ? ' · ' + esc(data.place) : '';

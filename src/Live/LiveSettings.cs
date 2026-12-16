@@ -50,7 +50,7 @@ public sealed class LiveSettings
     /// <summary>Company logo (a file in the data folder, uploaded on the control page) and whether it shows on the cards.</summary>
     public string LogoFile { get; set; } = "";
     public bool LogoOnCards { get; set; }
-    /// <summary>How bright the logo is overall (0 dark … 1 light), to give it a backing when it would disappear into the theme.</summary>
+    /// <summary>How bright the logo is overall (0 dark … 1 light), to show it in one color when it would disappear into the theme.</summary>
     public double LogoBrightness { get; set; } = .5;
     /// <summary>A dark theme made from the logo's colors (null if the logo has no real color).</summary>
     public Palette? LogoPalette { get; set; }

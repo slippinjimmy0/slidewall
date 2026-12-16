@@ -43,7 +43,7 @@ Everything is set under **Live info screen** on the web page: zip code, teams, n
 - **Background:** soft glow, plain, gradient, dots, rings or aurora.
 - **Text size:** normal, large or extra large for the list cards (news, schedule, countdowns, celebrations, history, stocks, markets), which show fewer items when the text is bigger.
 - **Clock:** digital or an analog clock face; 12- or 24-hour times everywhere.
-- **Logo on the cards:** the company logo at the end of each card's title row, with a backing when it would blend into the theme.
+- **Logo on the cards:** the company logo at the end of each card's title row, shown in one color (white or near-black) when its own colors would blend into the theme.
 - **Scrolling message:** match the theme, highlight-color bar, black or white; small, normal or large; slow, normal or fast. On PowerPoint screens the slide is shrunk slightly so the message never covers part of it.
 - **Font:** five sets: Standard (Windows' Segoe UI), Modern (Inter), Friendly (Nunito), Bold (Oswald for titles and big numbers) and Classic (Lora for titles and big numbers). They apply to the cards and the scrolling message. The fonts are built in under the SIL Open Font License 1.1; see `src/web/fonts/README.txt`.
 - **Weather icons:** Meteocons (the default), Windows' own emoji, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
