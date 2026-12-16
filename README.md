@@ -44,15 +44,16 @@ Everything is set under **Live info screen** on the web page: zip code, teams, n
 - **Text size:** normal, large or extra large for the list cards (news, schedule, countdowns, celebrations, history, stocks, markets), which show fewer items when the text is bigger.
 - **Clock:** digital or an analog clock face; 12- or 24-hour times everywhere.
 - **Logo on the cards:** the company logo at the end of each card's title row, with a backing when it would blend into the theme.
-- **Scrolling message:** match the theme, highlight-color bar, black or white; small, normal or large; slow, normal or fast. On PowerPoint screens the slide is shrunk slightly so the message never covers part of it. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog, each with a sunrise and sunset version around those times. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
+- **Scrolling message:** match the theme, highlight-color bar, black or white; small, normal or large; slow, normal or fast. On PowerPoint screens the slide is shrunk slightly so the message never covers part of it.
+- **Font:** five sets: Standard (Windows' Segoe UI), Modern (Inter), Friendly (Nunito), Bold (Oswald for titles and big numbers) and Classic (Lora for titles and big numbers). They apply to the cards and the scrolling message. The fonts are built in under the SIL Open Font License 1.1; see `src/web/fonts/README.txt`.
+- **Weather icons:** Meteocons (the default), Windows' own emoji, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
+- **Sky backgrounds:** the weather cards can match the sky outside: sunny, starry night, cloudy, rain, snow, storms or fog, each with a sunrise and sunset version around those times.
 
 The cards are shown as a gallery of small live pictures. Tick a card on or off, move it earlier or later with ◀ ▶, and give any card its own time (radar for 20 seconds, say); the rest use the usual seconds per card. Every screen times itself from the PC's clock, so Live info and the PowerPoints change together whenever their times divide evenly (10 and 20, 15 and 30).
 
-There are five font sets: Standard (Windows' Segoe UI), Modern (Inter), Friendly (Nunito), Bold (Oswald for titles and big numbers) and Classic (Lora for titles and big numbers). They apply to the cards and the scrolling message. The fonts are built in under the SIL Open Font License 1.1; see `src/web/fonts/README.txt`.
-
 Two extras work on every screen, not just Live info ones:
 
-- **Scrolling message:** a line of text along the bottom of the screens ("Inventory due Friday"). It can be shown on every screen or only on Live info screens.
+- **Scrolling message:** a line of text along the bottom of the screens ("Inventory due Friday"). It can be shown on every screen or only on Live info screens, and its look, size and speed can be changed.
 - **Severe weather takeover:** during a tornado, severe thunderstorm, flash flood or similar short-term warning for your zip code, every screen shows the warning until it ends (unless the screens are paused). Can be turned off.
 
 No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), radar from NOAA over a plain map of state and county lines and town names from the Census Bureau (TIGERweb), "On this day" from Wikipedia, zip codes from zippopotam.us, scores from ESPN's public scoreboard feed, and stock prices from Yahoo Finance's public chart feed (about 15 minutes delayed). The ESPN and Yahoo feeds are unofficial and could change; if one does, those cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
