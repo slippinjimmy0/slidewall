@@ -1042,6 +1042,17 @@ function renderLive() {
         ${pickList('livePlMarker', [['dot', 'Dots in the highlight color'], ['logo', 'The company logo' + (L.logoFile ? '' : ' (upload it under Look)')]], L.placeMarker || 'dot')}
         <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="livePlNames" style="width:auto" ${L.placeNames ? 'checked' : ''}> Show the names</label>
         ${peek('/live/?card=radar', 'See the Radar')}</div>` : ''}`)}
+    ${sec('radar', 'Radar map', ['radar'], L.radarZoomSteps || L.radarMoveX || L.radarMoveY ? 'Zoomed or moved' : 'The usual view, centered on ' + (L.place ? esc(L.place) : 'you'), `
+      <div class="traf-grid">
+        <div class="fl">Map</div>
+        <div class="row"><button class="btn small" data-radar-zoom="-1" title="Show a bigger area">− Zoom out</button><button class="btn small" data-radar-zoom="1" title="Show a smaller area, closer up">+ Zoom in</button>
+          <span class="sep"></span>
+          <button class="btn small" data-radar-move="0,-1" title="Show more to the north">↑</button><button class="btn small" data-radar-move="0,1" title="Show more to the south">↓</button>
+          <button class="btn small" data-radar-move="-1,0" title="Show more to the west">←</button><button class="btn small" data-radar-move="1,0" title="Show more to the east">→</button>
+          ${L.radarZoomSteps || L.radarMoveX || L.radarMoveY ? '<button class="btn small" data-radar-move="reset">Back to the start</button>' : ''}</div>
+      </div>
+      <p class="hint">"Only show when there's rain, snow or a weather alert" (on the Radar's picture under Cards) checks the area shown here.</p>
+      <div class="traf-prev"><iframe tabindex="-1" src="/live/?card=radar&framed=1&thumb=1" title="Radar map preview"></iframe></div>`)}
     ${sec('teams', 'Your teams', ['scores', 'schedule'], few(L.teams.map(t => t.name)) || 'No teams yet', `
       <p class="hint">For the Scores and Coming up cards.</p>
       <div class="chips">${L.teams.length ? L.teams.map((t, i) => `<span class="chip">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.name)}
@@ -1085,9 +1096,11 @@ function renderLive() {
             <button class="btn small" data-traf-move="0,-1" title="Show more to the north">↑</button><button class="btn small" data-traf-move="0,1" title="Show more to the south">↓</button>
             <button class="btn small" data-traf-move="-1,0" title="Show more to the west">←</button><button class="btn small" data-traf-move="1,0" title="Show more to the east">→</button>
             ${L.trafficMoveX || L.trafficMoveY || L.trafficZoomLevel ? '<button class="btn small" data-traf-move="reset">Back to the start</button>' : ''}</div>
+          <div class="fl">Style</div>
+          <div class="row">${pickList('liveTrafStyle', [['tomtom','TomTom street map'],['simple','Simple map (like the Radar)']], L.trafficMapStyle || 'tomtom')}</div>
           <div class="fl">Colors</div>
           <div class="row">${pickList('liveTrafRoads', [['all','Every main road by speed'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}
-            ${pickList('liveTrafTone', [['theme','Map matches the theme'],['light','Light map'],['dark','Dark map']], L.trafficMapTone || 'theme')}</div>
+            ${L.trafficMapStyle === 'simple' ? '' : pickList('liveTrafTone', [['theme','Map matches the theme'],['light','Light map'],['dark','Dark map']], L.trafficMapTone || 'theme')}</div>
           <div class="fl">List box</div>
           <div class="row">${pickList('liveTrafList', [['right','On the right'],['left','On the left'],['none','No list (map only)']], L.trafficList || 'right')}
             ${L.trafficList === 'none' ? '' : pickList('liveTrafSize', [['small','Small'],['medium','Medium'],['large','Large']], L.trafficListSize || 'medium')
@@ -1237,6 +1250,18 @@ $('#liveBody').addEventListener('click', async e => {
     try { const r = await api('POST', '/api/live/ticker', { symbol: sym }); L.tickers.push(r.symbol); return saveLive(`${r.symbol} (${r.name}) added`); }
     catch (err) { return toast(err.message); }
   }
+  const rz = e.target.closest('[data-radar-zoom]');
+  if (rz) {
+    const next = Math.max(-4, Math.min(12, (L.radarZoomSteps || 0) + Number(rz.dataset.radarZoom)));
+    if (next === (L.radarZoomSteps || 0)) return toast(next < 0 ? 'That\'s as far out as it goes.' : 'That\'s as close as it goes.');
+    L.radarZoomSteps = next; return saveLive(Number(rz.dataset.radarZoom) > 0 ? 'Radar zoomed in' : 'Radar zoomed out');
+  }
+  const rm = e.target.closest('[data-radar-move]');
+  if (rm) {
+    if (rm.dataset.radarMove === 'reset') { L.radarMoveX = 0; L.radarMoveY = 0; L.radarZoomSteps = 0; }
+    else { const [dx, dy] = rm.dataset.radarMove.split(',').map(Number); L.radarMoveX = Math.max(-10, Math.min(10, (L.radarMoveX || 0) + dx)); L.radarMoveY = Math.max(-10, Math.min(10, (L.radarMoveY || 0) + dy)); }
+    return saveLive('Radar map moved');
+  }
   const zm = e.target.closest('[data-traf-zoom]');
   if (zm) {
     const cur = L.trafficZoomLevel || (L.trafficArea === 'close' ? 11 : 10);
@@ -1344,7 +1369,7 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveTrafLegend') { L.trafficLegend = t.checked; return saveLive(t.checked ? 'Color key shown' : 'Color key hidden'); }
   if (t.id === 'liveTrafDot') { L.trafficHomeDot = t.checked; return saveLive(t.checked ? 'Location dot shown' : 'Location dot hidden'); }
   if (t.id === 'liveTrafCount') { L.trafficListCount = Number(t.value); return saveLive('Traffic list changed'); }
-  const simple = { livePlMarker: ['placeMarker', v => v, 'Location markers changed'], liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
+  const simple = { liveTrafStyle: ['trafficMapStyle', v => v, 'Traffic map style changed'], livePlMarker: ['placeMarker', v => v, 'Location markers changed'], liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
     liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
     liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };
   if (simple[t.id]) { const [k, conv, msg] = simple[t.id]; L[k] = conv(t.value); return saveLive(msg); }

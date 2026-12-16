@@ -233,6 +233,13 @@
   [data-tone=light] .traffic .tiles img.base { filter: saturate(.5) brightness(1.02); }
   .traffic .tiles img.flow { opacity: .95; }
   .traffic img.plainmap { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .traffic.simple { background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--bg2) 70%, var(--bg1)), var(--bg1) 75%); }
+  .traffic .towns { position: absolute; inset: 0; }
+  .traffic .town { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 1.05vw; font-weight: 500; color: var(--soft); text-shadow: 0 0 .3vw var(--bg1); }
+  .traffic .town.big { font-size: 1.3vw; font-weight: 700; color: var(--ink); }
+  .traffic .town.home { transform: translate(-50%, 1.3vw); }
+  .traffic .town::before { content: ""; display: block; width: .38vw; height: .38vw; margin: 0 auto .25vh; border-radius: 50%; background: var(--muted); }
+  .traffic .town.home::before { display: none; }
   .traffic .over { position: absolute; left: 0; right: 0; top: 0; padding: 4.2vh 4.2vw 6vh; background: linear-gradient(180deg, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 75%, transparent) 55%, transparent 100%); }
   .traffic .over .top { margin: 0; }
   .traffic .home { position: absolute; width: 1.1vw; height: 1.1vw; margin: -.55vw 0 0 -.55vw; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 .45vw color-mix(in srgb, var(--blue) 30%, transparent); }
@@ -379,16 +386,27 @@ function radarMapUrl(bbox, W, H) {
   return 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/export?bbox=' + bbox +
     `&bboxSR=3857&imageSR=3857&size=${W},${H}&format=png32&transparent=true&f=image&dynamicLayers=` + encodeURIComponent(JSON.stringify(dl));
 }
+// Highways and main roads from the Census Bureau's transportation map, for the simple Traffic map. The layers
+// draw only at the scales they're made for, so all are listed and the right ones show at any zoom.
+function roadsMapUrl(bbox, W, H) {
+  const line = (color, width) => ({ type: 'esriSLS', style: 'esriSLSSolid', color, width });
+  const layer = (id, color, width) => ({ id, source: { type: 'mapLayer', mapLayerId: id }, drawingInfo: { renderer: { type: 'simple', symbol: line(color, width) } } });
+  const major = cssColor('--soft', .5), minor = cssColor('--muted', .3);
+  const dl = [layer(6, minor, .8), layer(5, minor, 1), layer(4, minor, 1), layer(3, major, 1.6), layer(2, major, 2), layer(1, major, 2), layer(0, major, 2)];
+  return 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/export?bbox=' + bbox +
+    `&bboxSR=3857&imageSR=3857&size=${W},${H}&format=png32&transparent=true&f=image&dynamicLayers=` + encodeURIComponent(JSON.stringify(dl));
+}
+
 // Town names: biggest first, skipping any that would crowd one already placed or sit under the header,
 // time bar or legend.
-function radarTowns(cx, cy, res, W, H) {
-  const places = data.mapPlaces || [];
+function radarTowns(cx, cy, res, W, H, pinX = W / 2, pinY = H / 2, list = data.mapPlaces, blockedFn) {
+  const places = list || [];
   if (!places.length) return '';
   const R = 6378137, vw = window.innerWidth / 100, ctx = document.createElement('canvas').getContext('2d');
   const font = getComputedStyle(document.body).fontFamily;
   const placed = [], out = [];
-  const blocked = (b) => b.y0 < H * .15 || b.y1 > H * .97 || b.x0 < W * .01 || b.x1 > W * .99 ||
-    (b.y1 > H * .74 && (b.x0 < W * .36 || b.x1 > W * .68));
+  const blocked = blockedFn || ((b) => b.y0 < H * .15 || b.y1 > H * .97 || b.x0 < W * .01 || b.x1 > W * .99 ||
+    (b.y1 > H * .74 && (b.x0 < W * .36 || b.x1 > W * .68)));
   places.forEach((p, i) => {
     if (out.length >= 26) return;
     const big = i < 6;
@@ -396,7 +414,7 @@ function radarTowns(cx, cy, res, W, H) {
     const py = H / 2 - (Math.log(Math.tan(Math.PI / 4 + p.lat * Math.PI / 360)) * R - cy) / res;
     ctx.font = `${big ? 700 : 500} ${(big ? 1.3 : 1.05) * vw}px ${font}`;
     const w = ctx.measureText(p.name).width * (W / window.innerWidth), h = (big ? 1.3 : 1.05) * vw * (W / window.innerWidth) * 1.9;
-    const home = Math.hypot(px - W / 2, py - H / 2) < 30;   // the town under the pin: name goes just below it
+    const home = Math.hypot(px - pinX, py - pinY) < 30;   // the town under the pin: name goes just below it
     const oy = home ? 1.3 * vw * (W / window.innerWidth) + h / 2 : 0;
     const b = { x0: px - w / 2 - 14, x1: px + w / 2 + 14, y0: py + oy - h / 2 - 6, y1: py + oy + h / 2 + 6 };
     if (blocked(b) || placed.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)) return;
@@ -675,8 +693,13 @@ const cards = {
 
   radar() {
     if (data.lat == null) return null;
-    const R = 6378137, res = 380, W = 1920, H = 1080;   // about 700 miles across: the home state, and storms coming in from next door
-    const x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
+    // Usually 380 m a pixel (about 450 miles across: the home state, and storms coming in from next door), centered on home;
+    // the control page's zoom and arrows change that (keep in step with LiveSettings.RadarCenter).
+    const RL = data.radarLook || { res: 380, mx: 0, my: 0 };
+    const R = 6378137, res = RL.res, W = 1920, H = 1080;
+    const hx = data.lon * Math.PI / 180 * R, hy = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
+    const x = hx + RL.mx * .05 * W * res, y = hy - RL.my * .05 * H * res;   // the middle of the map
+    const pinX = W / 2 - RL.mx * .05 * W, pinY = H / 2 - RL.my * .05 * H;
     const bbox = [x - W / 2 * res, y - H / 2 * res, x + W / 2 * res, y + H / 2 * res].map(v => v.toFixed(0)).join(',');
     const total = Math.max(1, frameCount), f = Math.min(frameIndex, total - 1);
     const minsAgo = (total - 1 - f) * 10;
@@ -687,9 +710,9 @@ const cards = {
     const rain = `https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetMap&layers=conus_bref_qcd&styles=&crs=EPSG:3857&bbox=${bbox}&width=${W}&height=${H}&format=image/png&transparent=true${time}`;
     const steps = Array.from({ length: total }, (_, i) => `<i class="${i === f ? 'on' : i < f ? 'past' : ''}"></i>`).join('');
     return `<div class="card radar"><img class="map" src="${map}" alt=""><img class="rain" src="${rain}" alt="">
-      <div class="towns">${radarTowns(x, y, res, W, H)}</div>
+      <div class="towns">${radarTowns(x, y, res, W, H, pinX, pinY)}</div>
       ${placeMarkers('radar', (la, lo) => [(lo * Math.PI / 180 * R - x) / res + W / 2, H / 2 - (Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * R - y) / res], [10, H * .14, W - 10, H * .88])}
-      <div class="pin"></div>
+      ${pinX > 0 && pinX < W && pinY > 0 && pinY < H ? `<div class="pin" style="left:${(pinX / W * 100).toFixed(2)}%;top:${(pinY / H * 100).toFixed(2)}%"></div>` : ''}
       <div class="over">${header('Radar')}</div>
       ${total > 1 ? `<div class="when"><small>Past hour</small><div class="steps">${steps}</div><span class="t">${fmtTime(minsAgo ? t : new Date())}</span></div>` : ''}
       <div class="legend">Light <span class="bar"></span> Heavy</div></div>`;
@@ -712,6 +735,17 @@ const cards = {
     const pct = (v, of) => (v / of * 100).toFixed(3) + '%';
     const tone = T.tone === 'theme' ? (document.documentElement.dataset.tone === 'light' ? 'light' : 'dark') : T.tone;
     let map;
+    const simpleMap = () => {   // the plain Census map, same area as the tiles (the Radar's look)
+      const res = 2 * Math.PI * R / (512 * 2 ** T.zoom), hx = data.lon * Math.PI / 180 * R, hy = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
+      const cx = hx + (.5 - T.homeX) * W * res, cy = hy + (T.homeY - .5) * H * res;
+      const bbox = [cx - W / 2 * res, cy - H / 2 * res, cx + W / 2 * res, cy + H / 2 * res].map(v => v.toFixed(0)).join(',');
+      // Town names, kept clear of the title, the list box, the color key and the scrolling message.
+      const lb = T.list === 'none' ? null : T.list === 'left' ? [0, W * T.x0] : [W * T.x1, W];
+      const blocked = b => b.y0 < H * .14 || b.y1 > H * .9 || b.x0 < W * .01 || b.x1 > W * .99 || (lb && b.x1 > lb[0] && b.x0 < lb[1] && b.y0 < H * .9) ||
+        (T.legend && b.y1 > H * .8 && (T.list === 'left' ? b.x1 > W * .75 : b.x0 < W * .25));
+      return `<img class="plainmap" src="${radarMapUrl(bbox, W, H)}" alt=""><img class="plainmap" src="${roadsMapUrl(bbox, W, H)}" alt="">
+        <div class="towns">${radarTowns(cx, cy, res, W, H, W * T.homeX, H * T.homeY, data.trafficPlaces, blocked)}</div>`;
+    };
     if (T.key) {
       const dark = tone === 'dark', k = encodeURIComponent(T.key), n = 2 ** tz, size = `width:${pct(512 * sc, W)};height:${pct(512 * sc, H)}`;
       const flow = T.roads === 'slow' ? (dark ? 'relative-delay-dark' : 'relative-delay') : (dark ? 'relative0-dark' : 'relative0');
@@ -719,15 +753,15 @@ const cards = {
       for (let ty = Math.floor(top / 512); ty * 512 < top + H / sc; ty++)
         for (let tx = Math.floor(left / 512); tx * 512 < left + W / sc; tx++) {
           const x = ((tx % n) + n) % n, pos = `left:${pct(sx(tx * 512), W)};top:${pct(sy(ty * 512), H)};${size}`;
-          tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`,
-                     `<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
+          if (T.style !== 'simple') tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
+          tiles.push(`<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
         }
-      map = `<div class="tiles">${tiles.join('')}</div>`;
+      map = (T.style === 'simple' ? simpleMap() : '') + `<div class="tiles">${tiles.join('')}</div>`;
     } else {
       // Example only: the plain outline map, same area.
       const res = 2 * Math.PI * R / (512 * 2 ** T.zoom), x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
       const cx = x + (W / 2 - W * T.homeX) * res, cy = y + (T.homeY - .5) * H * res;
-      map = `<img class="plainmap" src="${radarMapUrl([cx - W / 2 * res, cy - H / 2 * res, cx + W / 2 * res, cy + H / 2 * res].map(v => v.toFixed(0)).join(','), W, H)}" alt="">`;
+      map = simpleMap();
     }
     const items = T.list === 'none' ? [] : (T.items || []);
     const cls = t => t.icon === 8 ? 'closed' : t.severity >= 3 ? 's3' : '';
@@ -746,7 +780,7 @@ const cards = {
       : `<div class="clear">No crashes or slowdowns<small>Colors on the map show how traffic is moving.</small></div>`;
     const isSample = sample && !data.traffic;
     const updated = isSample ? 'Example' : T.updated ? 'Updated ' + fmtTime(new Date(T.updated)) + ' · TomTom' : 'TomTom';
-    return `<div class="card traffic tone-${tone}">${map}
+    return `<div class="card traffic tone-${tone} ${T.style === 'simple' ? 'simple' : ''}">${map}
       ${placeMarkers('traffic', (la, lo) => [sx(gx(lo)), sy(gy(la))], [vx0 + 8, H * .13, vx1 - 8, H * .89])}
       ${T.homeDot ? `<div class="home" style="left:${pct(W * T.homeX, W)};top:${(T.homeY * 100).toFixed(2)}%"></div>` : ''}${pins}
       <div class="over">${header('Traffic', updated)}</div>

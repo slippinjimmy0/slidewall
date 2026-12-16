@@ -91,6 +91,26 @@ public sealed class LiveSettings
     public List<string> NewsBlocked { get; set; } = new();
     /// <summary>Free TomTom developer key for the Traffic card (traffic speeds and incidents). Empty = no Traffic card.</summary>
     public string TrafficKey { get; set; } = "";
+    /// <summary>Traffic map: "tomtom" (TomTom's street map) or "simple" (the plain Radar-style map: counties, highways and towns).</summary>
+    public string TrafficMapStyle { get; set; } = "tomtom";
+    /// <summary>Radar map zoom from the control page, in quarter steps (0 = the usual view, about 450 miles across; + is closer).</summary>
+    public int RadarZoomSteps { get; set; }
+    /// <summary>Radar map nudges, in steps of 5% of the screen: +X shows more to the east, +Y more to the south.</summary>
+    public int RadarMoveX { get; set; }
+    public int RadarMoveY { get; set; }
+    /// <summary>Meters per pixel of the Radar card's map (1920×1080).</summary>
+    public double RadarRes => 380 / Math.Pow(2, RadarZoomSteps / 4.0);
+    /// <summary>Middle of the Radar card's map in web-Mercator meters (home, moved by the arrows). Keep in step with live.html.</summary>
+    public (double X, double Y)? RadarCenter
+    {
+        get
+        {
+            if (Lat is not double la || Lon is not double lo) return null;
+            const double R = 6378137;
+            double x = lo * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + la * Math.PI / 360)) * R;
+            return (x + RadarMoveX * 0.05 * 1920 * RadarRes, y - RadarMoveY * 0.05 * 1080 * RadarRes);
+        }
+    }
     /// <summary>The company's own locations (stores, offices), marked on the Radar and Traffic maps. Kept only in this PC's settings.</summary>
     public List<MyPlace> Places { get; set; } = new();
     public bool PlacesOnRadar { get; set; } = true;

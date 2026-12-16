@@ -33,8 +33,9 @@ public sealed class LiveData
     bool _marketOpen;
     string _tickersKey = "";
     string _historyDay = "";
-    List<MapPlace> _mapPlaces = new();
-    string _mapKey = "";
+    List<MapPlace> _mapPlaces = new(), _trafficPlaces = new();
+    string _mapKey = "", _mapTriedKey = "", _trafficPlacesKey = "", _trafficPlacesTried = "";
+    DateTime _trafficPlacesAt;
     DateTime _mapTriedAt;
     DateTime _weatherAt, _alertsAt, _newsAt, _sportsAt, _scoreboardAt, _historyTriedAt;
     string _locationKey = "", _teamsKey = "", _feedsKey = "";
@@ -166,17 +167,26 @@ public sealed class LiveData
             _newsAt = now;
         }
 
-        if (live.IsOn("radar") && live.RadarOnlyWhenWeather && live.Lat is double rla && live.Lon is double rlo && now - _rainAt > TimeSpan.FromMinutes(5))
+        string radarArea = live.RadarCenter is { } rc0 ? $"{rc0.X:F0},{rc0.Y:F0},{live.RadarRes:F1}" : "";
+        if (radarArea != _rainArea) { _rainArea = radarArea; _rainAt = default; }   // moved or zoomed: check the new area now
+        if (live.IsOn("radar") && live.RadarOnlyWhenWeather && live.RadarCenter is { } rc && now - _rainAt > TimeSpan.FromMinutes(5))
         {
             _rainAt = now;
-            await Try("radar check", () => MeasureRain(rla, rlo));
+            await Try("radar check", () => MeasureRain(rc.X, rc.Y, live.RadarRes));
         }
 
-        string mapKey = live.Lat is double mla && live.Lon is double mlo ? $"{mla:F3},{mlo:F3},380" : "";
-        if (live.IsOn("radar") && mapKey != "" && mapKey != _mapKey && now - _mapTriedAt > TimeSpan.FromMinutes(30))
+        // Town names for the Radar map (urban areas), fetched again when the map is moved or zoomed.
+        string mapKey = radarArea;
+        if (live.IsOn("radar") && mapKey != "" && mapKey != _mapKey && (mapKey != _mapTriedKey || now - _mapTriedAt > TimeSpan.FromMinutes(30)))
         {
-            _mapTriedAt = now;
-            await Try("radar map towns", () => FetchMapPlaces(live.Lat!.Value, live.Lon!.Value, mapKey));
+            _mapTriedAt = now; _mapTriedKey = mapKey;
+            var c = live.RadarCenter!.Value; double r = live.RadarRes;
+            await Try("radar map towns", async () =>
+            {
+                var list = await FetchMapPlaces(88, c.X, c.Y, r);
+                lock (_gate) _mapPlaces = list;
+                _mapKey = mapKey; Changed();
+            });
         }
 
         // Traffic: crashes, closures and slowdowns while the card is on: every 3 minutes at rush hour, 10 in the day, 30 at night.
@@ -192,6 +202,26 @@ public sealed class LiveData
                 lock (_gate) { _traffic = list; _trafficUpdated = DateTime.UtcNow; }
                 Changed(); TrafficVersion++;
             });
+        }
+
+        // Town names for the simple Traffic map (cities and towns), for the area the card shows.
+        if (trafficKey != "" && live.TrafficMapStyle == "simple" && live.Lat is double tla && live.Lon is double tlo)
+        {
+            const double R = 6378137;
+            double z = live.TrafficZoom, tres = 2 * Math.PI * R / (512 * Math.Pow(2, z));
+            double hx = tlo * Math.PI / 180 * R, hy = Math.Log(Math.Tan(Math.PI / 4 + tla * Math.PI / 360)) * R;
+            double tcx = hx + (0.5 - live.TrafficHomeX) * 1920 * tres, tcy = hy + (live.TrafficHomeY - 0.5) * 1080 * tres;
+            string tkey = $"{tcx:F0},{tcy:F0},{tres:F1}";
+            if (tkey != _trafficPlacesKey && (tkey != _trafficPlacesTried || now - _trafficPlacesAt > TimeSpan.FromMinutes(30)))
+            {
+                _trafficPlacesTried = tkey; _trafficPlacesAt = now;
+                await Try("traffic map towns", async () =>
+                {
+                    var list = await FetchMapPlaces(28, tcx, tcy, tres);
+                    lock (_gate) _trafficPlaces = list;
+                    _trafficPlacesKey = tkey; Changed(); TrafficVersion++;
+                });
+            }
         }
 
         if (live.IsOn("history") && _historyDay != DateTime.Today.ToString("yyyyMMdd") && now - _historyTriedAt > TimeSpan.FromMinutes(30))
@@ -299,10 +329,11 @@ public sealed class LiveData
     DateTime _rainMeasuredAt;
 
     /// <summary>Downloads a small copy of the current radar picture (same area as the Radar card) and measures how much of it has rain or snow.</summary>
-    async Task MeasureRain(double lat, double lon)
+    string _rainArea = "";
+
+    async Task MeasureRain(double x, double y, double cardRes)
     {
-        const double R = 6378137, res = 380 * 4; const int W = 480, H = 270;   // the card's area, at a quarter of the size
-        double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
+        double res = cardRes * 4; const int W = 480, H = 270;   // the card's area, at a quarter of the size
         string bbox = string.Join(",", new[] { x - W / 2.0 * res, y - H / 2.0 * res, x + W / 2.0 * res, y + H / 2.0 * res }.Select(v => v.ToString("F0", CultureInfo.InvariantCulture)));
         var url = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetMap&layers=conus_bref_qcd&styles=&crs=EPSG:3857" +
                   $"&bbox={bbox}&width={W}&height={H}&format=image/png&transparent=true";
@@ -341,14 +372,19 @@ public sealed class LiveData
         }
     }
 
-    async Task FetchMapPlaces(double lat, double lon, string key)
+    /// <param name="layer">88 = urban areas (for a state-wide map), 28 = incorporated places (cities and towns, for a metro map).</param>
+    /// <param name="x">Middle of the map in web-Mercator meters; the map is 1920×1080 at <paramref name="res"/> meters a pixel.</param>
+    static async Task<List<MapPlace>> FetchMapPlaces(int layer, double x, double y, double res)
     {
-        const double R = 6378137, res = 380, W = 1920, H = 1080;   // same area as the radar card (keep in step with live.html)
-        double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
+        const double W = 1920, H = 1080;
         string bbox = string.Join(",", new[] { x - W / 2 * res, y - H / 2 * res, x + W / 2 * res, y + H / 2 * res }.Select(v => v.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
-        var url = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/88/query" +
+        // Cities and towns come from the 2020 census map, which has population: biggest first, so Moore beats a
+        // spread-out village. Urban areas (state-wide) go by land area.
+        bool cities = layer == 28;
+        var url = (cities ? "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/26/query"
+                          : $"https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/{layer}/query") +
             $"?geometry={bbox}&geometryType=esriGeometryEnvelope&inSR=3857&spatialRel=esriSpatialRelIntersects" +
-            "&outFields=BASENAME,AREALAND,INTPTLAT,INTPTLON&orderByFields=AREALAND%20DESC&resultRecordCount=150&returnGeometry=false&f=json";
+            $"&outFields=BASENAME,AREALAND,INTPTLAT,INTPTLON&orderByFields={(cities ? "POP100" : "AREALAND")}%20DESC&resultRecordCount=150&returnGeometry=false&f=json";
         using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
         var list = new List<MapPlace>();
         foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
@@ -361,9 +397,7 @@ public sealed class LiveData
             double Coord(string n) => double.Parse(a.GetProperty(n).GetString() ?? "0", System.Globalization.CultureInfo.InvariantCulture);
             list.Add(new MapPlace { Name = name, Lat = Coord("INTPTLAT"), Lon = Coord("INTPTLON"), Area = a.GetProperty("AREALAND").GetDouble() });
         }
-        lock (_gate) { _mapPlaces = list; }
-        _mapKey = key;
-        Changed();
+        return list;
     }
 
     // ---------- on this day ----------
@@ -932,12 +966,14 @@ public sealed class LiveData
                 icons = live.Icons,
                 font = live.Font,
                 mapPlaces = _mapPlaces,
+                radarLook = new { res = live.RadarRes, mx = live.RadarMoveX, my = live.RadarMoveY },
+                trafficPlaces = live.TrafficMapStyle == "simple" ? _trafficPlaces : null,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
                 traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, updated = _trafficUpdated, items = _traffic.Where(t => live.TrafficClosures || t.Icon != 8).Take(live.TrafficListCount) } : null,
                 // How the Traffic card looks (also used by the example before a key is added).
                 places = live.Places.Count == 0 ? null : new { radar = live.PlacesOnRadar, traffic = live.PlacesOnTraffic, marker = live.PlaceMarker, names = live.PlaceNames,
                     list = live.Places.Select(p => new { name = p.Name, lat = p.Lat, lon = p.Lon }) },
-                trafficLook = new { zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
+                trafficLook = new { style = live.TrafficMapStyle, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
                     listSize = live.TrafficListSize, count = live.TrafficListCount, tone = live.TrafficMapTone, legend = live.TrafficLegend, homeDot = live.TrafficHomeDot,
                     x0 = live.TrafficVisible.X0, x1 = live.TrafficVisible.X1 },
                 gameOn = _games.Any(g => g.State == "in"),

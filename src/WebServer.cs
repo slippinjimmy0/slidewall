@@ -767,6 +767,10 @@ public static class WebServer
                 l.TrafficListCount = incoming.TrafficListCount is 3 or 6 ? incoming.TrafficListCount : 4;
                 l.TrafficMapTone = incoming.TrafficMapTone is "light" or "dark" ? incoming.TrafficMapTone : "theme";
                 l.TrafficLegend = incoming.TrafficLegend;
+                l.TrafficMapStyle = incoming.TrafficMapStyle == "simple" ? "simple" : "tomtom";
+                l.RadarZoomSteps = Math.Clamp(incoming.RadarZoomSteps, -4, 12);
+                l.RadarMoveX = Math.Clamp(incoming.RadarMoveX, -10, 10);
+                l.RadarMoveY = Math.Clamp(incoming.RadarMoveY, -10, 10);
                 l.PlacesOnRadar = incoming.PlacesOnRadar;
                 l.PlacesOnTraffic = incoming.PlacesOnTraffic;
                 l.PlaceMarker = incoming.PlaceMarker == "logo" ? "logo" : "dot";
