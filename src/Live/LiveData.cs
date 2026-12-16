@@ -448,6 +448,21 @@ public sealed class LiveData
                $"&fields={Uri.EscapeDataString(fields)}&language=en-US&timeValidityFilter=present";
     }
 
+    /// <summary>Finds an address on the map with the Census Bureau's free geocoder (US street addresses, no key needed).
+    /// Returns null if it can't be found.</summary>
+    public static async Task<(double Lat, double Lon)?> FindAddress(string address)
+    {
+        string url = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=" + Uri.EscapeDataString(address) +
+                     "&benchmark=Public_AR_Current&format=json";
+        using var resp = await Http.GetAsync(url);
+        if (!resp.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var m = doc.RootElement.GetProperty("result").GetProperty("addressMatches");
+        if (m.GetArrayLength() == 0) return null;
+        var c = m[0].GetProperty("coordinates");
+        return (c.GetProperty("y").GetDouble(), c.GetProperty("x").GetDouble());
+    }
+
     /// <summary>Checks a TomTom key with one small request. Returns null if it works, or what went wrong.</summary>
     public static async Task<string?> TestTrafficKey(string key, double lat, double lon)
     {
@@ -920,6 +935,8 @@ public sealed class LiveData
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
                 traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, updated = _trafficUpdated, items = _traffic.Where(t => live.TrafficClosures || t.Icon != 8).Take(live.TrafficListCount) } : null,
                 // How the Traffic card looks (also used by the example before a key is added).
+                places = live.Places.Count == 0 ? null : new { radar = live.PlacesOnRadar, traffic = live.PlacesOnTraffic, marker = live.PlaceMarker, names = live.PlaceNames,
+                    list = live.Places.Select(p => new { name = p.Name, lat = p.Lat, lon = p.Lon }) },
                 trafficLook = new { zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
                     listSize = live.TrafficListSize, count = live.TrafficListCount, tone = live.TrafficMapTone, legend = live.TrafficLegend, homeDot = live.TrafficHomeDot,
                     x0 = live.TrafficVisible.X0, x1 = live.TrafficVisible.X1 },

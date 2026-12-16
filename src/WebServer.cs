@@ -596,6 +596,74 @@ public static class WebServer
             return Results.Ok(new { ok = true });
         });
 
+        // Your locations: typed one per line ("Name | address" or just the address), or imported from a spreadsheet.
+        // Rows with latitude/longitude are used as they are; the rest are looked up once (an address already on the
+        // list keeps its spot). The ones that can't be found are sent back so they can be fixed.
+        async Task<IResult> SavePlaces(List<(string Name, string Address, double? Lat, double? Lon)> rows)
+        {
+            var known = store.Snapshot().Live.Places.GroupBy(p => p.Address.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First());
+            var found = new List<MyPlace>(); var missed = new List<string>();
+            foreach (var (name, address, lat, lon) in rows.Take(300))
+            {
+                if (lat is double la && lon is double lo && la is > -90 and < 90 && lo is > -180 and < 180) { found.Add(new MyPlace { Name = name, Address = address, Lat = la, Lon = lo }); continue; }
+                if (address == "") continue;
+                if (known.TryGetValue(address.ToLowerInvariant(), out var k)) { found.Add(new MyPlace { Name = name, Address = address, Lat = k.Lat, Lon = k.Lon }); continue; }
+                (double Lat, double Lon)? spot = null;
+                try { spot = await LiveData.FindAddress(address); } catch { }
+                if (spot is { } s1) found.Add(new MyPlace { Name = name, Address = address, Lat = s1.Lat, Lon = s1.Lon });
+                else missed.Add(name != "" ? $"{name} | {address}" : address);
+            }
+            store.Update(st => st.Live.Places = found);
+            Log.Info($"Locations saved: {found.Count} on the map" + (missed.Count > 0 ? $", {missed.Count} not found" : ""));
+            liveData.Kick();
+            return Results.Ok(new { found = found.Count, missed });
+        }
+
+        app.MapPost("/api/live/places", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            string text = body.TryGetProperty("text", out var v) ? v.GetString() ?? "" : "";
+            var rows = text.Split('\n').Select(x => x.Trim()).Where(x => x != "").Select(line =>
+            {
+                var parts = line.Split('|', 2, StringSplitOptions.TrimEntries);
+                return (Name: parts.Length == 2 ? parts[0] : "", Address: parts.Length == 2 ? parts[1] : parts[0], Lat: (double?)null, Lon: (double?)null);
+            }).ToList();
+            return await SavePlaces(rows);
+        });
+
+        app.MapPost("/api/live/places/import", async (HttpContext ctx) =>
+        {
+            var form = await ctx.Request.ReadFormAsync();
+            var file = form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0) return Results.BadRequest(new { error = "Choose a spreadsheet first." });
+            if (file.Length > 5_000_000) return Results.BadRequest(new { error = "That file is too big for a list of locations." });
+            List<List<string>> table;
+            try
+            {
+                using var ms = new MemoryStream(); await file.CopyToAsync(ms); ms.Position = 0;
+                table = Path.GetExtension(file.FileName).ToLowerInvariant() switch
+                {
+                    ".xlsx" => Sheets.ReadXlsx(ms),
+                    ".csv" or ".txt" => Sheets.ReadCsv(new StreamReader(ms).ReadToEnd()),
+                    _ => throw new InvalidDataException(),
+                };
+            }
+            catch { return Results.BadRequest(new { error = "Couldn't read that file. Use an Excel file (.xlsx) or a .csv." }); }
+            var rows = Sheets.Places(table);
+            if (rows.Count == 0) return Results.BadRequest(new { error = "No locations found. The first row should be headings like Name, Address, City, State, Zip." });
+            return await SavePlaces(rows);
+        });
+
+        // The list as a spreadsheet (.csv opens in Excel): a backup, or a starting point to fill in and import.
+        app.MapGet("/api/live/places.csv", () =>
+        {
+            static string Q(string v) => v.IndexOfAny(new[] { ',', '"', '\n' }) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
+            var sb = new System.Text.StringBuilder("Name,Address,Latitude,Longitude\r\n");
+            foreach (var p in store.Snapshot().Live.Places)
+                sb.Append($"{Q(p.Name)},{Q(p.Address)},{p.Lat.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)},{p.Lon.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}\r\n");
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "locations.csv");
+        });
+
         app.MapGet("/live/", () => Results.Content(DevFile("live.html") ?? liveHtml, "text/html; charset=utf-8"));
 
         // Weather icon sets for the cards (built in, so nothing is fetched from elsewhere).
@@ -699,6 +767,10 @@ public static class WebServer
                 l.TrafficListCount = incoming.TrafficListCount is 3 or 6 ? incoming.TrafficListCount : 4;
                 l.TrafficMapTone = incoming.TrafficMapTone is "light" or "dark" ? incoming.TrafficMapTone : "theme";
                 l.TrafficLegend = incoming.TrafficLegend;
+                l.PlacesOnRadar = incoming.PlacesOnRadar;
+                l.PlacesOnTraffic = incoming.PlacesOnTraffic;
+                l.PlaceMarker = incoming.PlaceMarker == "logo" ? "logo" : "dot";
+                l.PlaceNames = incoming.PlaceNames;
                 l.TrafficHomeDot = incoming.TrafficHomeDot;
                 l.TrafficRoads = incoming.TrafficRoads == "slow" ? "slow" : "all";
                 l.TrafficClosures = incoming.TrafficClosures;

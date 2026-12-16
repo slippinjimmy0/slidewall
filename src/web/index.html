@@ -1024,6 +1024,24 @@ function renderLive() {
       <div class="row">Zip code <input id="liveZip" value="${esc(L.zip)}" maxlength="5" inputmode="numeric" style="width:90px">
         <button class="btn small" id="liveZipBtn">Save</button>
         <span class="hint">${L.place ? 'Weather for <b>' + esc(L.place) + '</b>' : 'Needed for the weather cards.'}</span></div>`)}
+    ${sec('places', 'Your locations', [], (L.places || []).length ? `${L.places.length} on the map` : 'None yet', `
+      <p class="hint">Stores, offices or job sites to mark on the Radar and Traffic maps. One per line: a name, a <b>|</b>, then the street address
+        (or just the address). They're saved only on this PC.</p>
+      <textarea id="livePlaces" rows="6" placeholder="Store 1 | 123 Main St, Norman, OK 73069&#10;Store 2 | 456 Broadway, Edmond, OK 73034">${esc((L.places || []).map(p => (p.name ? p.name + ' | ' : '') + p.address).join('\n'))}</textarea>
+      <div class="row"><button class="btn small" id="livePlacesSave">Find them on the map</button>
+        <button class="btn small" id="livePlacesImport">Import a spreadsheet…</button>
+        <a class="peek" href="/api/live/places.csv">Download as a spreadsheet</a>
+        <input type="file" id="livePlacesFile" accept=".xlsx,.csv" class="hidden"></div>
+      <p class="hint">A spreadsheet needs headings in the first row: <b>Name</b>, <b>Address</b>, and <b>City</b>, <b>State</b>, <b>Zip</b> if they're in their own columns.
+        <b>Latitude</b> and <b>Longitude</b> columns are optional; with them, nothing is looked up. Importing replaces the list.</p>
+      <div class="row">
+        <span class="hint" id="livePlacesMsg">Addresses are looked up with the Census Bureau's free address finder. It can take a few seconds for a long list.</span></div>
+      ${(L.places || []).length ? `<div class="row">
+        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="livePlRadar" style="width:auto" ${L.placesOnRadar !== false ? 'checked' : ''}> On the Radar</label>
+        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="livePlTraffic" style="width:auto" ${L.placesOnTraffic !== false ? 'checked' : ''}> On Traffic</label>
+        ${pickList('livePlMarker', [['dot', 'Dots in the highlight color'], ['logo', 'The company logo' + (L.logoFile ? '' : ' (upload it under Look)')]], L.placeMarker || 'dot')}
+        <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="livePlNames" style="width:auto" ${L.placeNames ? 'checked' : ''}> Show the names</label>
+        ${peek('/live/?card=radar', 'See the Radar')}</div>` : ''}`)}
     ${sec('teams', 'Your teams', ['scores', 'schedule'], few(L.teams.map(t => t.name)) || 'No teams yet', `
       <p class="hint">For the Scores and Coming up cards.</p>
       <div class="chips">${L.teams.length ? L.teams.map((t, i) => `<span class="chip">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.name)}
@@ -1232,6 +1250,18 @@ $('#liveBody').addEventListener('click', async e => {
     else { const [dx, dy] = mv.dataset.trafMove.split(',').map(Number); L.trafficMoveX = Math.max(-8, Math.min(8, (L.trafficMoveX || 0) + dx)); L.trafficMoveY = Math.max(-8, Math.min(8, (L.trafficMoveY || 0) + dy)); }
     return saveLive('Traffic map moved');
   }
+  if (t.id === 'livePlacesImport') { $('#livePlacesFile').click(); return; }
+  if (t.id === 'livePlacesSave') {
+    t.disabled = true; t.textContent = 'Looking them up…';
+    try {
+      const r = await api('POST', '/api/live/places', { text: $('#livePlaces').value });
+      await loadLive();
+      const msg = $('#livePlacesMsg');
+      if (r.missed.length) { msg.innerHTML = `<span class="warn">${r.found} found; couldn't find ${r.missed.length}:</span> ${r.missed.map(esc).join('; ')}. Check the street, city and zip, then try again.`; }
+      toast(r.missed.length ? `${r.found} on the map, ${r.missed.length} not found` : `All ${r.found} are on the map`);
+    } catch (err) { toast(err.message); t.disabled = false; t.textContent = 'Find them on the map'; }
+    return;
+  }
   if (t.id === 'liveTrafficSave' || t.id === 'liveTrafficDel') {
     const key = t.id === 'liveTrafficDel' ? '' : $('#liveTrafficKey').value.trim();
     if (t.id === 'liveTrafficSave' && !key) return toast('Paste the key first.');
@@ -1295,10 +1325,26 @@ $('#liveBody').addEventListener('change', async e => {
     return;
   }
   if (t.id === 'liveTrafClosed') { L.trafficClosures = t.checked; return saveLive(t.checked ? 'Road closures will be listed' : 'Road closures hidden'); }
+  if (t.id === 'livePlacesFile' && t.files.length) {
+    if ((live.settings.places || []).length && !confirm('Replace the ' + live.settings.places.length + ' locations on the list with the ones in this spreadsheet?')) { t.value = ''; return; }
+    const fd = new FormData(); fd.append('file', t.files[0]);
+    toast('Importing…');
+    try {
+      const resp = await fetch('/api/live/places/import', { method: 'POST', body: fd });
+      const r = await resp.json(); if (!resp.ok) throw new Error(r.error || 'Import failed');
+      await loadLive();
+      if (r.missed.length) $('#livePlacesMsg').innerHTML = `<span class="warn">${r.found} found; couldn't find ${r.missed.length}:</span> ${r.missed.map(esc).join('; ')}. Fix them in the box above and click Find them on the map.`;
+      toast(r.missed.length ? `${r.found} on the map, ${r.missed.length} not found` : `All ${r.found} are on the map`);
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  if (t.id === 'livePlRadar') { L.placesOnRadar = t.checked; return saveLive(t.checked ? 'Locations shown on the Radar' : 'Locations hidden on the Radar'); }
+  if (t.id === 'livePlTraffic') { L.placesOnTraffic = t.checked; return saveLive(t.checked ? 'Locations shown on Traffic' : 'Locations hidden on Traffic'); }
+  if (t.id === 'livePlNames') { L.placeNames = t.checked; return saveLive(t.checked ? 'Location names shown' : 'Location names hidden'); }
   if (t.id === 'liveTrafLegend') { L.trafficLegend = t.checked; return saveLive(t.checked ? 'Color key shown' : 'Color key hidden'); }
   if (t.id === 'liveTrafDot') { L.trafficHomeDot = t.checked; return saveLive(t.checked ? 'Location dot shown' : 'Location dot hidden'); }
   if (t.id === 'liveTrafCount') { L.trafficListCount = Number(t.value); return saveLive('Traffic list changed'); }
-  const simple = { liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
+  const simple = { livePlMarker: ['placeMarker', v => v, 'Location markers changed'], liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
     liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
     liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };
   if (simple[t.id]) { const [k, conv, msg] = simple[t.id]; L[k] = conv(t.value); return saveLive(msg); }

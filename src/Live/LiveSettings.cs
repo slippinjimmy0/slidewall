@@ -91,6 +91,13 @@ public sealed class LiveSettings
     public List<string> NewsBlocked { get; set; } = new();
     /// <summary>Free TomTom developer key for the Traffic card (traffic speeds and incidents). Empty = no Traffic card.</summary>
     public string TrafficKey { get; set; } = "";
+    /// <summary>The company's own locations (stores, offices), marked on the Radar and Traffic maps. Kept only in this PC's settings.</summary>
+    public List<MyPlace> Places { get; set; } = new();
+    public bool PlacesOnRadar { get; set; } = true;
+    public bool PlacesOnTraffic { get; set; } = true;
+    /// <summary>"dot" (a small marker in the highlight color) or "logo" (the uploaded company logo).</summary>
+    public string PlaceMarker { get; set; } = "dot";
+    public bool PlaceNames { get; set; }
     /// <summary>"metro" (zoom 10, about 90 × 60 miles of map: a whole metro area) or "close" (zoom 11, half that).</summary>
     public string TrafficArea { get; set; } = "metro";
     /// <summary>"all" colors every main road by speed; "slow" colors only the roads slower than normal.</summary>
@@ -228,6 +235,15 @@ public static class LiveCards
         new("countdowns", "Countdowns", "Days left until the events you add", false),
         new("celebrations", "Birthdays & anniversaries", "Shows during the week of each one", false),
     };
+}
+
+/// <summary>One of the company's own locations: a name, the address as typed, and where it is.</summary>
+public sealed class MyPlace
+{
+    public string Name { get; set; } = "";
+    public string Address { get; set; } = "";
+    public double Lat { get; set; }
+    public double Lon { get; set; }
 }
 
 /// <summary>Sports leagues offered in the team picker (ESPN paths).</summary>
