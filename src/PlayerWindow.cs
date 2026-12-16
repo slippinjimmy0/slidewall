@@ -176,7 +176,7 @@ public sealed class PlayerWindow : Window
     }
 
     /// <summary>Show a slide image, cross-fading from the previous one. Returns false if it couldn't be loaded.</summary>
-    public bool ShowSlide(string path)
+    public bool ShowSlide(string path, int fadeMs = 900)
     {
         if (path == CurrentPath) return true;
         BitmapImage bmp;
@@ -213,7 +213,7 @@ public sealed class PlayerWindow : Window
             outgoing.Source = null;
             return true;
         }
-        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(900)) { FillBehavior = FillBehavior.HoldEnd };
+        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(fadeMs)) { FillBehavior = FillBehavior.HoldEnd };
         anim.Completed += (_, _) => { if (incoming.Source == bmp) outgoing.Source = null; };
         incoming.BeginAnimation(OpacityProperty, anim);
         return true;
@@ -227,6 +227,23 @@ public sealed class PlayerWindow : Window
     }
 
     /// <summary>Scrolling message along the bottom of the screen (null = none).</summary>
+    /// <summary>Colors the ticker to match the Live info theme (background, text and top-line accent as #rrggbb).</summary>
+    public void SetTickerColors(string background, string text, string accent)
+    {
+        string key = background + text + accent;
+        if (key == _tickerColors) return;
+        _tickerColors = key;
+        try
+        {
+            var bg = (Color)ColorConverter.ConvertFromString(background);
+            _tickerBand.Background = new SolidColorBrush(Color.FromArgb(240, bg.R, bg.G, bg.B));
+            _tickerText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(text));
+            _tickerBand.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(accent));
+        }
+        catch { }
+    }
+    string? _tickerColors;
+
     public void SetTicker(string? text)
     {
         if (text == _ticker) return;

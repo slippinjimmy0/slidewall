@@ -22,20 +22,22 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
 
 Any screen can show **Live info** instead of a slideshow (pick it in the screen's dropdown). It takes turns through cards, like slides, and skips any card with nothing to show:
 
-- clock and date, current weather with the next few hours, 7-day forecast, and active weather alerts
+- clock and date, current weather with the next few hours (plus sunrise, sunset and the moon), 7-day forecast, and active weather alerts
+- an animated radar loop of the last hour around your zip code
 - national headlines (NPR) and local headlines from any news sites' RSS feeds you add
-- scores and upcoming games for the teams you pick (NFL, NBA, MLB, NHL, WNBA, MLS and college)
+- scores and upcoming games for the teams you pick (NFL, NBA, MLB, NHL, WNBA, MLS and college). While one of them is playing, the score comes around every other card.
 - a quote of the day (built-in list, your own, or both)
+- "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
 
-Everything is set under **Live info screen** on the web page: zip code, which cards, seconds per card, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color.
+Everything is set under **Live info screen** on the web page: zip code, which cards, seconds per card, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog.
 
 Two extras work on every screen, not just Live info ones:
 
 - **Scrolling message:** a line of text along the bottom of the screens ("Inventory due Friday"). It can be shown on every screen or only on Live info screens.
 - **Severe weather takeover:** during a tornado, severe thunderstorm, flash flood or similar short-term warning for your zip code, every screen shows the warning until it ends (unless the screens are paused). Can be turned off.
 
-No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), zip codes from zippopotam.us, and scores from ESPN's public scoreboard feed. That feed is unofficial and could change; if it does, the sports cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
+No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), radar from NOAA over a US Geological Survey map, "On this day" from Wikipedia, zip codes from zippopotam.us, and scores from ESPN's public scoreboard feed. That feed is unofficial and could change; if it does, the sports cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
 
 ## How it stays running
 

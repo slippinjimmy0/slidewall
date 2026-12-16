@@ -866,6 +866,7 @@ function renderLive() {
         Highlight color <input type="color" id="liveAccent" value="${L.accent || '#f5a524'}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)">
         ${L.accent ? '<button class="btn small" id="liveAccentReset">Use the theme\'s color</button>' : ''}
         <a href="/live/?card=forecast" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="liveSky" style="width:auto" ${L.weatherBackgrounds ? 'checked' : ''}> Weather cards match the sky outside (sunny, night, rain, snow…)</label>
     </div>
 
     <div class="live-group">
@@ -987,6 +988,7 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.name === 'tickWhere') { L.tickerEverywhere = t.value === 'all'; return saveLive(); }
   if (t.id === 'liveTheme') { L.theme = t.value; return saveLive('Theme changed. The screen updates within a minute.'); }
   if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
+  if (t.id === 'liveSky') { L.weatherBackgrounds = t.checked; return saveLive(); }
   if (t.id === 'liveTakeover') { L.alertTakeover = t.checked; return saveLive(); }
   if (t.id === 'liveLeague') {
     const teamSel = $('#liveTeam'), add = $('#liveTeamAdd');

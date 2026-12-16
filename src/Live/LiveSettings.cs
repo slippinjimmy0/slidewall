@@ -41,6 +41,22 @@ public sealed class LiveSettings
 
     /// <summary>During a weather warning for this area, show it on every screen (not just Live info screens).</summary>
     public bool AlertTakeover { get; set; } = true;
+    /// <summary>The scrolling message's colors for the theme (kept in step with live.html).</summary>
+    public static (string bg, string ink, string accent) TickerColors(LiveSettings l)
+    {
+        var (bg, ink, accent) = l.Theme switch
+        {
+            "charcoal" => ("#111317", "#f4f7fb", "#f5a524"),
+            "forest" => ("#0b1d15", "#f4f7fb", "#f2c14e"),
+            "burgundy" => ("#1f0a10", "#f4f7fb", "#f2c14e"),
+            "light" => ("#ffffff", "#14213d", "#c2410c"),
+            _ => ("#0c1628", "#f4f7fb", "#f59e0b"),
+        };
+        return (bg, ink, string.IsNullOrEmpty(l.Accent) ? accent : l.Accent);
+    }
+
+    /// <summary>Weather cards get a background that matches the sky (sunny, night, rain, snow...).</summary>
+    public bool WeatherBackgrounds { get; set; } = true;
 
     public bool IsOn(string card) => Cards.TryGetValue(card, out var on) ? on : LiveCards.All.First(c => c.Key == card).OnByDefault;
 }
@@ -90,12 +106,14 @@ public static class LiveCards
         new("clock", "Clock", "Big time and date", true),
         new("weather", "Weather now", "Current conditions and the next few hours", true),
         new("forecast", "7-day forecast", "The week ahead", true),
+        new("radar", "Radar", "Animated rain and storm radar for the last hour around you", true),
         new("alerts", "Weather alerts", "Watches and warnings for your area (only shows when there are any)", true),
         new("news", "National news", "Top headlines from NPR", true),
         new("localnews", "Local news", "Headlines from the local news sites you add below", true),
         new("scores", "Scores", "Recent and live scores for your teams", true),
         new("schedule", "Coming up", "Your teams' next games", true),
         new("quote", "Quote of the day", "A new quote every day", true),
+        new("history", "On this day", "A few things that happened on today's date (from Wikipedia)", true),
         new("countdowns", "Countdowns", "Days left until the events you add", false),
         new("celebrations", "Birthdays & anniversaries", "Shows during the week of each one", false),
     };

@@ -28,7 +28,9 @@ public sealed class LiveData
     List<AlertInfo> _alerts = new();
     List<Headline> _news = new(), _localNews = new();
     List<GameInfo> _games = new();
-    DateTime _weatherAt, _alertsAt, _newsAt, _sportsAt, _scoreboardAt;
+    List<HistoryItem> _history = new();
+    string _historyDay = "";
+    DateTime _weatherAt, _alertsAt, _newsAt, _sportsAt, _scoreboardAt, _historyTriedAt;
     string _locationKey = "", _teamsKey = "", _feedsKey = "";
     string? _forecastUrl, _hourlyUrl, _stationsUrl;
     List<string> _stations = new();
@@ -99,6 +101,12 @@ public sealed class LiveData
             _newsAt = now;
         }
 
+        if (live.IsOn("history") && _historyDay != DateTime.Today.ToString("yyyyMMdd") && now - _historyTriedAt > TimeSpan.FromMinutes(30))
+        {
+            _historyTriedAt = now;
+            await Try("this day in history", () => FetchHistory(DateTime.Today));
+        }
+
         string teams = string.Join("|", live.Teams.Select(t => t.League + "/" + t.Id));
         if (teams != _teamsKey) { _teamsKey = teams; _sportsAt = _scoreboardAt = default; lock (_gate) _games = new(); Changed(); }
         if (live.Teams.Count > 0 && (live.IsOn("scores") || live.IsOn("schedule")))
@@ -106,9 +114,39 @@ public sealed class LiveData
             if (now - _sportsAt > TimeSpan.FromMinutes(30)) { await Try("team schedules", () => FetchSchedules(live.Teams)); _sportsAt = now; _scoreboardAt = default; }
             bool gameOn;
             lock (_gate) gameOn = _games.Any(g => g.State == "in" || (g.State == "pre" && g.Date < now.AddMinutes(30) && g.Date > now.AddHours(-6)));
-            if (gameOn && now - _scoreboardAt > TimeSpan.FromMinutes(2)) { await Try("live scores", () => FetchScoreboards(live.Teams)); _scoreboardAt = now; }
+            bool playing;
+            lock (_gate) playing = _games.Any(g => g.State == "in");
+            if (gameOn && now - _scoreboardAt > TimeSpan.FromMinutes(playing ? 1 : 2)) { await Try("live scores", () => FetchScoreboards(live.Teams)); _scoreboardAt = now; }
         }
     }
+
+    // ---------- on this day ----------
+
+    /// <summary>Things that happened on today's date, from Wikipedia's "On this day" (once a day, no account).</summary>
+    async Task FetchHistory(DateTime today)
+    {
+        using var doc = await GetJson($"https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/{today:MM}/{today:dd}");
+        var items = new List<HistoryItem>();
+        foreach (var e in doc.RootElement.GetProperty("selected").EnumerateArray())
+        {
+            string text = e.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
+            int year = e.TryGetProperty("year", out var y) && y.TryGetInt32(out var yy) ? yy : 0;
+            text = Regex.Replace(text, @"\s*\([^()]*\bpictured\b[^()]*\)", "");   // "(pictured)" notes refer to Wikipedia's photos
+            text = Regex.Replace(text, @"\s+", " ").Trim();
+            // It's an office wall: leave out the grim ones.
+            if (year == 0 || text.Length is < 20 or > 230 || Grim.IsMatch(text)) continue;
+            items.Add(new HistoryItem { Year = year, Text = text });
+        }
+        // A steady pick for the day, oldest first.
+        var rnd = new Random(today.DayOfYear + today.Year * 1000);
+        var pick = items.OrderBy(_ => rnd.Next()).Take(3).OrderBy(i => i.Year).ToList();
+        lock (_gate) { _history = pick; _historyDay = today.ToString("yyyyMMdd"); }
+        Changed();
+    }
+
+    static readonly Regex Grim = new(
+        @"\b(kill|killed|killing|dead|death|deaths|die|died|dies|murder|massacre|shoot|shooting|shot|bomb|bombing|terror|hostage|attack|attacked|crash|crashed|disaster|earthquake|tsunami|genocide|assassinat\w*|execut\w*|war crime|suicide|rape|abuse|explosion|sank|sinking|fire killed|casualties|victims|wounded|injured|slaughter|torture|plague|famine|hijack\w*|riot\w*|lynch\w*|holocaust|nazi\w*)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     static async Task Try(string what, Func<Task> work)
     {
@@ -488,6 +526,11 @@ public sealed class LiveData
                 theme = live.Theme,
                 accent = live.Accent,
                 hasLocation = live.Lat != null,
+                lat = live.Lat,
+                lon = live.Lon,
+                weatherBackgrounds = live.WeatherBackgrounds,
+                history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
+                gameOn = _games.Any(g => g.State == "in"),
                 weather = _weather,
                 alerts = _alerts,
                 news = _news.Take(7),
@@ -525,6 +568,8 @@ public sealed class LiveData
     public bool HasNews { get { lock (_gate) return _news.Count > 0; } }
     public bool HasLocalNews { get { lock (_gate) return _localNews.Count > 0; } }
     public bool HasWeather { get { lock (_gate) return _weather != null; } }
+    public bool HasHistory { get { lock (_gate) return _history.Count > 0 && _historyDay == DateTime.Today.ToString("yyyyMMdd"); } }
+    public bool HasLiveGame { get { lock (_gate) return _games.Any(g => g.State == "in"); } }
     public bool HasScores { get { var now = DateTime.UtcNow; lock (_gate) return _games.Any(g => g.State == "in" || (g.State == "post" && g.Date > now.AddDays(-3))); } }
     public bool HasUpcoming { get { var now = DateTime.UtcNow; lock (_gate) return _games.Any(g => g.State == "pre" && g.Date > now.AddHours(-6)); } }
 
@@ -548,6 +593,12 @@ public sealed class WeatherInfo
     public NowInfo? Now { get; set; }
     public List<HourInfo> Hours { get; set; } = new();
     public List<ForecastPeriod> Periods { get; set; } = new();
+}
+
+public sealed class HistoryItem
+{
+    public int Year { get; set; }
+    public string Text { get; set; } = "";
 }
 
 public sealed class NowInfo

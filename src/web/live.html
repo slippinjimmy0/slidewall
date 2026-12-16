@@ -141,6 +141,62 @@
   .person.today .wh { color: var(--accent); font-weight: 600; }
 
   .empty { flex: 1; display: grid; place-items: center; font-size: 2.4vw; color: var(--muted); text-align: center; }
+
+  /* weather cards: background matches the sky (white text on every theme) */
+  .card[class*=sky-] { --ink: #f7f9fc; --muted: rgba(240,245,252,.78); --soft: rgba(240,245,252,.9);
+    --tile: rgba(255,255,255,.13); --line: rgba(255,255,255,.18); color: var(--ink); }
+  .card[class*=sky-] .label { color: #fde68a; }
+  .sky-clear-day { background: radial-gradient(circle at 88% 8%, rgba(255,214,120,.55), transparent 32%), linear-gradient(180deg, #1c5fc4 0%, #3f8de0 60%, #6fb0ee 100%); }
+  .sky-clear-night { background:
+      radial-gradient(circle at 12% 22%, rgba(255,255,255,.75) 0 1.5px, transparent 2.5px) 0 0 / 170px 150px,
+      radial-gradient(circle at 63% 71%, rgba(255,255,255,.55) 0 1px, transparent 2px) 0 0 / 230px 190px,
+      radial-gradient(circle at 40% 40%, rgba(255,255,255,.4) 0 1px, transparent 2px) 0 0 / 120px 110px,
+      linear-gradient(180deg, #060b1f 0%, #121b45 70%, #23306a 100%); }
+  .sky-cloudy-day { background: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.22), transparent 55%), linear-gradient(180deg, #4a5d78 0%, #71849e 100%); }
+  .sky-cloudy-night { background: radial-gradient(ellipse at 70% 0%, rgba(160,175,200,.18), transparent 55%), linear-gradient(180deg, #151c2b 0%, #2a3448 100%); }
+  .sky-rain { background: repeating-linear-gradient(104deg, transparent 0 26px, rgba(200,220,255,.07) 26px 28px),
+      linear-gradient(180deg, #1f2c40 0%, #34465f 100%); }
+  .sky-storm { background: radial-gradient(circle at 80% 5%, rgba(190,170,255,.35), transparent 35%),
+      repeating-linear-gradient(104deg, transparent 0 30px, rgba(200,210,255,.06) 30px 32px),
+      linear-gradient(180deg, #170f2e 0%, #2d2350 100%); }
+  .sky-snow { background:
+      radial-gradient(circle at 20% 30%, rgba(255,255,255,.55) 0 2.5px, transparent 3.5px) 0 0 / 95px 95px,
+      radial-gradient(circle at 70% 65%, rgba(255,255,255,.4) 0 1.8px, transparent 2.8px) 0 0 / 140px 130px,
+      linear-gradient(180deg, #44587a 0%, #8297b5 100%); }
+  .sky-fog { background: repeating-linear-gradient(180deg, rgba(255,255,255,.05) 0 60px, transparent 60px 130px), linear-gradient(180deg, #4b5563 0%, #7a8494 100%); }
+  .wnow .sunmoon { display: flex; gap: 2.4vw; margin-top: 3vh; font-size: 1.6vw; color: var(--muted); }
+  .wnow .sunmoon b { color: var(--ink); font-weight: 600; }
+
+  /* radar */
+  .radar { padding: 0; overflow: hidden; background: var(--bg1); }
+  .radar img.map, .radar img.rain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .radar img.map { filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.55); }
+  [data-theme=light] .radar img.map { filter: saturate(.55) brightness(1.02); }
+  .radar img.rain { opacity: .88; image-rendering: auto; }
+  .radar .over { position: absolute; left: 0; right: 0; top: 0; padding: 4.2vh 4.2vw 6vh; background: linear-gradient(180deg, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 70%, transparent) 55%, transparent 100%); }
+  .radar .top { margin: 0; }
+  .radar .pin { position: absolute; left: 50%; top: 50%; width: 1.1vw; height: 1.1vw; margin: -.55vw 0 0 -.55vw; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 .5vw color-mix(in srgb, var(--accent) 35%, transparent), 0 0 1.2vw rgba(0,0,0,.6); }
+  .radar .when { position: absolute; left: 4.2vw; bottom: 11vh; display: flex; align-items: center; gap: 1.2vw;
+    background: color-mix(in srgb, var(--bg1) 82%, transparent); padding: 1.3vh 1.4vw; border-radius: 1vw; font-size: 1.5vw; font-weight: 600; }
+  .radar .steps { display: flex; gap: .45vw; }
+  .radar .steps i { width: 1.6vw; height: .7vh; border-radius: 99px; background: var(--line); }
+  .radar .steps i.on { background: var(--accent); }
+  .radar .steps i.past { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .radar .legend { position: absolute; right: 4.2vw; bottom: 11vh; display: flex; align-items: center; gap: .8vw; font-size: 1.2vw; color: var(--muted);
+    background: color-mix(in srgb, var(--bg1) 82%, transparent); padding: 1.3vh 1.4vw; border-radius: 1vw; }
+  .radar .legend span.bar { width: 12vw; height: 1.1vh; border-radius: 99px; background: linear-gradient(90deg, #5e7fc0, #39b54a, #1a8f2a, #f5e42a, #f59a23, #e8262b, #c8399c); }
+
+  /* on this day */
+  .history { display: flex; flex-direction: column; justify-content: center; gap: 3.2vh; }
+  .event { display: grid; grid-template-columns: 11vw 1fr; gap: 2.4vw; align-items: center; background: var(--tile); border-radius: 1.2vw; padding: 2.8vh 2vw; }
+  .event .yr { font-size: 4vw; font-weight: 700; color: var(--accent); line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+  .event .yr small { display: block; font-size: 1.1vw; color: var(--muted); font-weight: 600; margin-top: .9vh; letter-spacing: .04em; }
+  .event .tx { font-size: 2.05vw; line-height: 1.35; font-weight: 500; }
+  [data-theme=light] .event { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
+
+  /* game day */
+  .label .dot { display: inline-block; width: .8vw; height: .8vw; border-radius: 50%; background: var(--bad); margin-right: .6vw; vertical-align: .05vw; box-shadow: 0 0 0 .3vw color-mix(in srgb, var(--bad) 30%, transparent); }
 </style>
 </head>
 <body>
@@ -151,6 +207,49 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const params = new URLSearchParams(location.search);
 const RENDER = params.has('render');
 let data = null;
+let frameIndex = 0, frameCount = 1;   // radar loop: which picture of the loop is being drawn
+
+// ---------- sky, sun and moon ----------
+function sky() {
+  const n = data?.weather?.now;
+  if (!n || data.weatherBackgrounds === false) return '';
+  const c = n.icon || '';
+  if (/tsra|tornado|hurricane|tropical/.test(c)) return 'sky-storm';
+  if (/snow|blizzard|sleet|fzra/.test(c)) return 'sky-snow';
+  if (/rain/.test(c)) return 'sky-rain';
+  if (/fog|haze|smoke|dust/.test(c)) return 'sky-fog';
+  if (/ovc|bkn/.test(c)) return n.isDay ? 'sky-cloudy-day' : 'sky-cloudy-night';
+  return n.isDay ? 'sky-clear-day' : 'sky-clear-night';
+}
+
+// Sunrise and sunset (the standard NOAA/SunCalc formulas), worked out here so no extra service is needed.
+function sunTimes(lat, lon) {
+  const rad = Math.PI / 180, J1970 = 2440588, J2000 = 2451545, e = rad * 23.4397;
+  const noon = new Date(); noon.setHours(12, 0, 0, 0);
+  const d = noon.valueOf() / 86400000 - 0.5 + J1970 - J2000;
+  const lw = rad * -lon, phi = rad * lat;
+  const n = Math.round(d - 0.0009 - lw / (2 * Math.PI));
+  const ds = 0.0009 + lw / (2 * Math.PI) + n;
+  const M = rad * (357.5291 + 0.98560028 * ds);
+  const C = rad * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+  const L = M + C + rad * 102.9372 + Math.PI;
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const jNoon = J2000 + ds + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  const cosW = (Math.sin(rad * -0.833) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec));
+  if (Math.abs(cosW) > 1) return null;
+  const w = Math.acos(cosW);
+  const jSet = J2000 + 0.0009 + (w + lw) / (2 * Math.PI) + n + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  const fromJ = j => new Date((j + 0.5 - J1970) * 86400000);
+  return { rise: fromJ(jNoon - (jSet - jNoon)), set: fromJ(jSet) };
+}
+function moonPhase(date = new Date()) {
+  const jd = date.valueOf() / 86400000 + 2440587.5;
+  const age = (((jd - 2451550.26) % 29.530588853) + 29.530588853) % 29.530588853;
+  const phases = [[1.85, '🌑', 'New moon'], [5.54, '🌒', 'Waxing crescent'], [9.23, '🌓', 'First quarter'], [12.92, '🌔', 'Waxing gibbous'],
+    [16.61, '🌕', 'Full moon'], [20.3, '🌖', 'Waning gibbous'], [23.99, '🌗', 'Last quarter'], [27.68, '🌘', 'Waning crescent'], [99, '🌑', 'New moon']];
+  const p = phases.find(x => age < x[0]);
+  return { emoji: p[1], name: p[2] };
+}
 
 // ---------- formatting ----------
 const fmtTime = d => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -196,9 +295,9 @@ function wxEmoji(code, isDay = true) {
   return isDay ? '🌤️' : '🌙';
 }
 
-function header(label, extra) {
+function header(label, extra, labelIsHtml) {
   const place = data.place ? ' · ' + esc(data.place) : '';
-  return `<div class="top"><div class="label">${esc(label)}</div><div class="meta">${extra ?? fmtTime(new Date()) + place}</div></div>`;
+  return `<div class="top"><div class="label">${labelIsHtml ? label : esc(label)}</div><div class="meta">${extra ?? fmtTime(new Date()) + place}</div></div>`;
 }
 function logo(side) {
   return side.logo ? `<img src="${esc(side.logo)}" alt="">` : `<div class="logo-fallback">${esc(side.abbrev)}</div>`;
@@ -211,7 +310,7 @@ const cards = {
     const [t, ampm] = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).split(' ');
     const w = data.weather?.now;
     const wx = w ? `<div class="wx"><span class="emoji">${wxEmoji(w.icon, w.isDay)}</span><b>${w.temp}°</b> ${esc(w.text)}${data.place ? ' in ' + esc(data.place.split(',')[0]) : ''}</div>` : '';
-    return `<div class="card clock"><div><span class="time">${esc(t)}</span><span class="ampm">${esc(ampm || '')}</span></div>
+    return `<div class="card clock ${sky()}"><div><span class="time">${esc(t)}</span><span class="ampm">${esc(ampm || '')}</span></div>
       <div class="date">${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>${wx}</div>`;
   },
 
@@ -228,12 +327,16 @@ const cards = {
       n.humidity != null ? ['Humidity', n.humidity + '%'] : null,
     ].filter(Boolean);
     const hours = (w.hours || []).filter((h, i) => i > 0 && i % 2 === 1).slice(0, 8);
-    return `<div class="card">${header('Weather now')}
+    const sun = data.lat != null ? sunTimes(data.lat, data.lon) : null, moon = moonPhase();
+    const sunmoon = `<div class="sunmoon">${sun ? `<span><span class="emoji">🌅</span> <b>${fmtTime(sun.rise)}</b></span><span><span class="emoji">🌇</span> <b>${fmtTime(sun.set)}</b></span>` : ''}
+      <span><span class="emoji">${moon.emoji}</span> ${moon.name}</span></div>`;
+    return `<div class="card ${sky()}">${header('Weather now')}
       <div class="wnow grow">
         <div>
           <div class="big"><span class="emoji">${wxEmoji(n.icon, n.isDay)}</span><span class="temp">${n.temp}°</span></div>
           <div class="cond">${esc(n.text)}</div>
           <div class="facts">${facts.map(f => `<div>${f[0]}<b>${esc(f[1])}</b></div>`).join('')}</div>
+          ${sunmoon}
         </div>
         <div class="today">
           <div class="hl">${esc(first?.name || 'Today')}${hi || lo ? ': ' : ''}${[hi, first?.isDay ? lo : (first ? 'Low ' + first.temp + '°' : '')].filter(Boolean).join(' · ')}</div>
@@ -260,7 +363,7 @@ const cards = {
         days.push({ name: 'Tonight', date: shortDate(p.start), hi: null, lo: p.temp, icon: p.icon, isDay: false, precip: p.precip, short: p.short });
       }
     }
-    return `<div class="card">${header('7-day forecast')}
+    return `<div class="card ${sky()}">${header('7-day forecast')}
       <div class="days grow">${days.map(d => `<div class="day"><div class="n">${esc(d.name)}</div><div class="d">${esc(d.date)}</div>
         <div class="emoji">${wxEmoji(d.icon, d.isDay)}</div>
         <div class="hi">${d.hi != null ? d.hi + '°' : '&nbsp;'}</div><div class="lo">${d.lo != null ? d.lo + '°' : ''}</div>
@@ -282,6 +385,34 @@ const cards = {
       ${more.length ? `<div class="more">Also in effect: ${esc(more.join(', '))}</div>` : ''}</div>`;
   },
 
+  radar() {
+    if (data.lat == null) return null;
+    const R = 6378137, res = 611.5, W = 1920, H = 1080;   // about 1,150 miles across: storms show up well before they arrive
+    const x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
+    const bbox = [x - W / 2 * res, y - H / 2 * res, x + W / 2 * res, y + H / 2 * res].map(v => v.toFixed(0)).join(',');
+    const total = Math.max(1, frameCount), f = Math.min(frameIndex, total - 1);
+    const minsAgo = (total - 1 - f) * 10;
+    // Times are rounded to 10 minutes so every screen and preview asks for the same pictures.
+    const t = new Date(Math.floor((Date.now() - minsAgo * 60000) / 600000) * 600000);
+    const time = minsAgo ? '&time=' + t.toISOString().replace(/\.\d+Z$/, 'Z') : '';
+    const map = `https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=png&f=image`;
+    const rain = `https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetMap&layers=conus_bref_qcd&styles=&crs=EPSG:3857&bbox=${bbox}&width=${W}&height=${H}&format=image/png&transparent=true${time}`;
+    const steps = Array.from({ length: total }, (_, i) => `<i class="${i === f ? 'on' : i < f ? 'past' : ''}"></i>`).join('');
+    return `<div class="card radar"><img class="map" src="${map}" alt=""><img class="rain" src="${rain}" alt="">
+      <div class="pin"></div>
+      <div class="over">${header('Radar')}</div>
+      ${total > 1 ? `<div class="when"><span>${minsAgo ? minsAgo + ' min ago' : 'Now'}</span><div class="steps">${steps}</div></div>` : ''}
+      <div class="legend">Light <span class="bar"></span> Heavy</div></div>`;
+  },
+
+  history() {
+    const h = data.history || []; if (!h.length) return null;
+    const year = new Date().getFullYear();
+    return `<div class="card">${header('On this day', new Date().toLocaleDateString([], { month: 'long', day: 'numeric' }) + ' · from Wikipedia')}
+      <div class="history grow">${h.map(e => `<div class="event"><div class="yr">${e.year}<small>${year - e.year} years ago</small></div>
+        <div class="tx">${esc(e.text)}</div></div>`).join('')}</div></div>`;
+  },
+
   news() { return newsCard('National news', data.news); },
   localnews() { return newsCard('Local news', data.localNews); },
 
@@ -290,7 +421,8 @@ const cards = {
     const n = Math.min(games.length, 6);
     const z = n === 1 ? 1.7 : n === 2 ? 1.35 : n <= 4 ? 1.15 : 1;
     const cols = n === 1 ? 'cols1' : n >= 5 ? 'cols3' : '';
-    return `<div class="card">${header('Scores')}<div class="games grow ${cols}" style="--z:${z}">${games.slice(0, 6).map(g => {
+    const live = games.some(g => g.state === 'in');
+    return `<div class="card">${live ? header('<span class="dot"></span>Game on', undefined, true) : header('Scores')}<div class="games grow ${cols}" style="--z:${z}">${games.slice(0, 6).map(g => {
       const live = g.state === 'in';
       const status = live ? g.detail : g.state === 'post' ? (g.detail || 'Final') + ' · ' + shortDate(g.date) : g.detail;
       const side = (s, other) => `<div class="side ${g.state === 'post' && !s.winner && other.winner ? 'lost' : ''}">${logo(s)}
@@ -386,13 +518,14 @@ function draw(name) {
 }
 
 // Called by SlideWall's renderer; it waits for cardDone before taking the picture.
-window.showCard = async name => {
+window.showCard = async (name, frame = 0, frames = 1) => {
   window.cardDone = false;
+  frameIndex = frame; frameCount = frames;
   try { await loadData(); } catch (e) { console.error(e); }
   if (!data) data = { place: '' };
   draw(name);
   await document.fonts.ready;
-  await waitForImages(4000);
+  await waitForImages(name === 'radar' ? 9000 : 4000);
   requestAnimationFrame(() => requestAnimationFrame(() => { window.cardDone = true; }));
 };
 
@@ -404,6 +537,7 @@ if (!RENDER) {
   const next = async () => {
     await loadData().catch(() => {});
     if (!data) data = { place: '' };
+    if (only === 'radar') { frameCount = 7; return; }
     if (only) { draw(only); return; }
     for (let tries = 0; tries < order.length; tries++) {
       const name = order[i++ % order.length];
@@ -412,6 +546,26 @@ if (!RENDER) {
   };
   next();
   setInterval(next, only ? 30000 : 10000);
+  // Radar preview: play the loop right here (one frame a second, pause on the newest).
+  if (only === 'radar') {
+    let tick = 0;
+    let busy = false;
+    setInterval(async () => {
+      if (!data || busy) return;
+      busy = true;
+      try {
+        const k = tick++ % (frameCount + 2); frameIndex = Math.min(k, frameCount - 1);
+        const cur = document.querySelector('.card.radar');
+        const tmp = document.createElement('div'); tmp.innerHTML = cards.radar() || '';
+        if (!cur || !tmp.querySelector('.rain')) { draw('radar'); return; }
+        // Load the next frame first, then swap only the rain layer (the map stays put).
+        const next = tmp.querySelector('.rain').src, img = new Image();
+        img.src = next; await img.decode().catch(() => {});
+        cur.querySelector('.rain').src = next;
+        const when = tmp.querySelector('.when'); if (when) cur.querySelector('.when')?.replaceWith(when);
+      } finally { busy = false; }
+    }, 1000);
+  }
 }
 </script>
 </body>

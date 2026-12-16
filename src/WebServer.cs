@@ -512,6 +512,7 @@ public static class WebServer
                 l.TickerOn = incoming.TickerOn && l.TickerText != "";
                 l.TickerEverywhere = incoming.TickerEverywhere;
                 l.AlertTakeover = incoming.AlertTakeover;
+                l.WeatherBackgrounds = incoming.WeatherBackgrounds;
             });
             liveData.Kick();
             return Results.Ok(new { ok = true });

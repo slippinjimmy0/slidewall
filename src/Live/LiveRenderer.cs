@@ -31,7 +31,11 @@ public sealed class LiveRenderer
     int _counter;
     DateTime _startedAtUtc;
 
-    record Rendered(string Path, DateTime AtUtc, int DataVersion, string Day);
+    /// <summary>A drawn card. Radar has several frames (oldest first); Path is the newest.</summary>
+    record Rendered(string Path, DateTime AtUtc, int DataVersion, string Day, List<string> Frames);
+
+    /// <summary>How many radar pictures make up the loop (one every 10 minutes for the last hour).</summary>
+    public const int RadarFrames = 7;
 
     /// <summary>Why Live info can't draw cards, if it can't (shown on the control page).</summary>
     public string? Problem { get; private set; }
@@ -56,6 +60,8 @@ public sealed class LiveRenderer
             bool has = c.Key switch
             {
                 "weather" or "forecast" => _data.HasWeather,
+                "radar" => live.Lat is > 24 and < 50 && live.Lon is > -126 and < -66,   // NOAA radar covers the lower 48
+                "history" => _data.HasHistory,
                 "alerts" => _data.HasAlerts,
                 "news" => _data.HasNews,
                 "localnews" => _data.HasLocalNews,
@@ -68,6 +74,13 @@ public sealed class LiveRenderer
             if (has) list.Add(c.Key);
         }
         if (list.Count == 0) list.Add("clock");
+        // Game day: while one of your teams is playing, the score comes around every other card.
+        if (list.Contains("scores") && _data.HasLiveGame && list.Count > 2)
+        {
+            var rest = list.Where(c => c != "scores").ToList();
+            list = new List<string>();
+            foreach (var c in rest) { list.Add(c); list.Add("scores"); }
+        }
         return list;
     }
 
@@ -94,6 +107,9 @@ public sealed class LiveRenderer
     /// <summary>Picture of the card, or null if it hasn't been drawn yet.</summary>
     public string? PathFor(string card) => _done.TryGetValue(card, out var r) ? r.Path : null;
 
+    /// <summary>All the pictures of a card (several for the radar loop, one for the rest).</summary>
+    public List<string>? FramesFor(string card) => _done.TryGetValue(card, out var r) ? r.Frames : null;
+
     /// <summary>Called every second by the display manager: draws whichever card is needed next.</summary>
     public void Tick(AppState s, bool wanted)
     {
@@ -108,6 +124,7 @@ public sealed class LiveRenderer
         {
             needed.Add(CurrentCard(s, now));
             needed.Add(CurrentCard(s, now.AddSeconds(4)));   // the next card, drawn a few seconds early
+            needed.Add(CurrentCard(s, now.AddSeconds(Math.Clamp(s.Live.SecondsPerCard, 5, 300) + 4)));   // and the one after (radar takes a while)
         }
         var card = needed.FirstOrDefault(Stale);
         if (card != null) _ = RenderAsync(card);
@@ -119,6 +136,8 @@ public sealed class LiveRenderer
         var age = DateTime.UtcNow - r.AtUtc;
         if (card == "clock") return age > TimeSpan.FromSeconds(20);             // the time on it must be right
         if (r.Day != DateTime.Today.ToString("yyyyMMdd")) return true;
+        // New radar pictures come every few minutes; redraw the loop every 10 (sooner if settings changed).
+        if (card == "radar") return age > TimeSpan.FromMinutes(10) || (r.DataVersion != _data.Version && age > TimeSpan.FromMinutes(2));
         return r.DataVersion != _data.Version || age > TimeSpan.FromMinutes(5);  // "updated 5 min ago" text
     }
 
@@ -194,25 +213,32 @@ public sealed class LiveRenderer
         {
             var core = _web!.CoreWebView2;
             int version = _data.Version;
-            await core.ExecuteScriptAsync($"window.showCard({System.Text.Json.JsonSerializer.Serialize(card)})");
-            // The page sets window.cardDone once the data is in and every logo has loaded (or failed).
-            for (int i = 0; i < 80; i++)
+            int n = ++_counter;
+            int frames = card == "radar" ? RadarFrames : 1;
+            var paths = new List<string>();
+            for (int f = 0; f < frames; f++)
             {
-                await Task.Delay(100);
-                if (await core.ExecuteScriptAsync("window.cardDone === true") == "true") break;
-            }
-            await Task.Delay(150);   // let the frame reach the screen buffer
+                await core.ExecuteScriptAsync($"window.showCard({System.Text.Json.JsonSerializer.Serialize(card)}, {f}, {frames})");
+                // The page sets window.cardDone once the data is in and every logo/map has loaded (or failed).
+                for (int i = 0; i < 100; i++)
+                {
+                    await Task.Delay(100);
+                    if (await core.ExecuteScriptAsync("window.cardDone === true") == "true") break;
+                }
+                await Task.Delay(150);   // let the frame reach the screen buffer
 
-            string path = Path.Combine(_dir, $"{card}-{++_counter}.png");
-            await using (var fs = File.Create(path))
-                await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
-            var old = _done.TryGetValue(card, out var prev) ? prev.Path : null;
-            _done[card] = new Rendered(path, DateTime.UtcNow, version, DateTime.Today.ToString("yyyyMMdd"));
+                string path = Path.Combine(_dir, frames == 1 ? $"{card}-{n}.png" : $"{card}-{n}-{f}.png");
+                await using (var fs = File.Create(path))
+                    await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+                paths.Add(path);
+            }
+            var old = _done.TryGetValue(card, out var prev) ? prev.Frames : null;
+            _done[card] = new Rendered(paths[^1], DateTime.UtcNow, version, DateTime.Today.ToString("yyyyMMdd"), paths);
             if (old != null)
             {
-                // Delete the old picture a little later, once the screens have moved on to the new one.
-                var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-                t.Tick += (_, _) => { t.Stop(); try { File.Delete(old); } catch { } };
+                // Delete the old pictures a little later, once the screens have moved on to the new ones.
+                var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+                t.Tick += (_, _) => { t.Stop(); foreach (var o in old) try { File.Delete(o); } catch { } };
                 t.Start();
             }
         }

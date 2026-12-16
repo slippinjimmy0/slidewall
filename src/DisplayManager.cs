@@ -181,9 +181,22 @@ public sealed class DisplayManager
         // A tornado (or similar) warning goes on every screen, not just the Live info ones.
         string? alertPath = live.AlertTakeover && _liveData.HasTakeoverAlert ? _live?.PathFor("alerts") : null;
         string? livePath = null;
+        bool liveIsRadar = false;
         if (_live != null && state.Assignments.Values.Any(v => v == LiveSettings.ScreenId))
-            livePath = _live.PathFor(_live.CurrentCard(state, now));
+        {
+            string card = _live.CurrentCard(state, now);
+            livePath = _live.PathFor(card);
+            var frames = _live.FramesFor(card);
+            if (frames is { Count: > 1 })
+            {
+                // Radar loop: one frame a second, then a 2-second pause on the newest.
+                long sec = new DateTimeOffset(now, TimeSpan.Zero).ToUnixTimeSeconds() % Math.Clamp(live.SecondsPerCard, 5, 300);
+                livePath = frames[(int)Math.Min(sec % (frames.Count + 2), frames.Count - 1)];
+                liveIsRadar = true;
+            }
+        }
         string ticker = live.TickerOn ? live.TickerText.Trim() : "";
+        var (tickBg, tickInk, tickAccent) = LiveSettings.TickerColors(live);
 
         foreach (var w in _windows)
         {
@@ -193,6 +206,7 @@ public sealed class DisplayManager
                 bool isLive = deckId == LiveSettings.ScreenId;
                 var deck = deckId == null || isLive ? null : state.Decks.FirstOrDefault(d => d.Id == deckId);
                 bool hasSlides = deck is { Version: > 0, SlideCount: > 0 };
+                w.SetTickerColors(tickBg, tickInk, tickAccent);
                 w.SetTicker(ticker != "" && (live.TickerEverywhere || isLive) ? ticker : null);
 
                 // What this screen should draw: a warning, a Live info card, or a slide.
@@ -212,7 +226,9 @@ public sealed class DisplayManager
                     w.ClearSlide();
                     continue;
                 }
-                if (w.ShowSlide(path)) w.SetVisible(true);
+                // Radar frames blend quickly so the rain looks like it's moving.
+                bool quick = liveIsRadar && path == livePath && alertPath == null && w.CurrentPath?.Contains($"{Path.DirectorySeparatorChar}radar-") == true;
+                if (w.ShowSlide(path, quick ? 450 : 900)) w.SetVisible(true);
             }
             catch (Exception ex)
             {
