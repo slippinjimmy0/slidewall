@@ -542,7 +542,7 @@ public sealed class LiveData
                     var h = q.Dequeue();
                     if (seen.Add(Regex.Replace(h.Title.ToLowerInvariant(), "[^a-z0-9]", ""))) { mixed.Add(h); break; }
                 }
-                if (mixed.Count >= 12) break;
+                if (mixed.Count >= 24) break;   // extra, so the cards stay full after blocked words are taken out
             }
         return mixed;
     }
@@ -770,8 +770,8 @@ public sealed class LiveData
                 marketOpen = _marketOpen,
                 weather = _weather,
                 alerts = _alerts,
-                news = _news.Take(7),
-                localNews = _localNews.Take(7),
+                news = _news.Where(h => !live.IsBlocked(h.Title, h.Summary)).Take(7),
+                localNews = _localNews.Where(h => !live.IsBlocked(h.Title, h.Summary)).Take(7),
                 scores,
                 upcoming,
                 quote = Quotes.ForToday(live, today),
@@ -802,8 +802,8 @@ public sealed class LiveData
     }
 
     public bool HasAlerts { get { lock (_gate) return _alerts.Count > 0; } }
-    public bool HasNews { get { lock (_gate) return _news.Count > 0; } }
-    public bool HasLocalNews { get { lock (_gate) return _localNews.Count > 0; } }
+    public bool HasNews { get { var l = _store.Snapshot().Live; lock (_gate) return _news.Any(h => !l.IsBlocked(h.Title, h.Summary)); } }
+    public bool HasLocalNews { get { var l = _store.Snapshot().Live; lock (_gate) return _localNews.Any(h => !l.IsBlocked(h.Title, h.Summary)); } }
     public bool HasWeather { get { lock (_gate) return _weather != null; } }
     public bool HasHistory { get { lock (_gate) return _history.Count > 0 && _historyDay == DateTime.Today.ToString("yyyyMMdd"); } }
     public bool HasMarkets { get { lock (_gate) return _indices.Count > 0; } }

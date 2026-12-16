@@ -34,7 +34,7 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 
 The Radar card can be set to show only when there's rain, snow or a weather alert on its map. The Weather alerts card in the gallery shows an example warning, so you can see what one looks like before a real one comes.
 
-The news cards show a short summary under each headline (from the news source's own feed); untick it under National news for headlines only.
+The news cards show a short summary under each headline (from the news source's own feed); untick it under National news for headlines only. Under **Keep these out of the news** you can list words or phrases (whole words, so "crash" also catches "crashes" and "crashed"); any story that mentions one in its headline or summary is left off both news cards.
 
 Everything is set under **Live info screen** on the web page: zip code, teams, news feeds, and the look:
 

@@ -672,6 +672,8 @@ public static class WebServer
                 l.AlertTakeover = incoming.AlertTakeover;
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
                 l.NewsSummaries = incoming.NewsSummaries;
+                l.NewsBlocked = (incoming.NewsBlocked ?? new()).Select(w => (w ?? "").Trim()).Where(w => w.Length is > 1 and <= 60)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
                 l.RadarOnlyWhenWeather = incoming.RadarOnlyWhenWeather;
                 l.NationalSources = (incoming.NationalSources ?? new()).Where(k => NationalNews.All.Any(n => n.Key == k)).Distinct().ToList();
                 l.Tickers = (incoming.Tickers ?? new()).Select(t => (t ?? "").Trim().ToUpperInvariant())

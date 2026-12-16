@@ -1056,6 +1056,14 @@ function renderLive() {
     </div>
 
     <div class="live-group">
+      <h4>Keep these out of the news</h4>
+      <p class="hint">Stories that mention any of these words or phrases are skipped on both news cards (the headline and summary are checked; "crash" also catches crashes and crashed).</p>
+      <div class="chips">${(L.newsBlocked || []).length ? L.newsBlocked.map((w, i) => `<span class="chip">${esc(w)}<button title="Remove" data-live-del="newsBlocked" data-i="${i}">×</button></span>`).join('') : '<span class="hint">Nothing blocked yet.</span>'}</div>
+      <div class="row"><input id="liveBlockWord" placeholder="Word or phrase (e.g. shooting)" maxlength="60" style="width:260px">
+        <button class="btn small" id="liveBlockAdd">Add</button></div>
+    </div>
+
+    <div class="live-group">
       <h4>Quote of the day</h4>
       <label class="row" style="cursor:pointer"><input type="checkbox" id="liveBuiltIn" style="width:auto" ${L.builtInQuotes ? 'checked' : ''}> Use the built-in quotes</label>
       <p class="hint">Your own quotes, one per line. Put the author after a dash: <i>Quality is everyone's job — W. Edwards Deming</i></p>
@@ -1129,6 +1137,13 @@ $('#liveBody').addEventListener('click', async e => {
     if (L.tickers.length >= 12) return toast('Up to 12 stocks fit on the card.');
     try { const r = await api('POST', '/api/live/ticker', { symbol: sym }); L.tickers.push(r.symbol); return saveLive(`${r.symbol} (${r.name}) added`); }
     catch (err) { return toast(err.message); }
+  }
+  if (t.id === 'liveBlockAdd') {
+    const w = $('#liveBlockWord').value.trim();
+    if (w.length < 2) return toast('Type a word or phrase first.');
+    L.newsBlocked = L.newsBlocked || [];
+    if (L.newsBlocked.some(x => x.toLowerCase() === w.toLowerCase())) return toast('That one is already on the list.');
+    L.newsBlocked.push(w); return saveLive(`Stories mentioning "${w}" are kept off the news cards`);
   }
   if (t.id === 'liveFeedAdd') {
     const url = $('#liveFeedUrl').value.trim();
@@ -1227,7 +1242,7 @@ $('#liveBody').addEventListener('change', async e => {
 });
 $('#liveBody').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return;
-  const btn = { liveTicker1: 'liveTickerAdd', liveZip: 'liveZipBtn', liveTicker: 'liveTickerSave', liveFeedUrl: 'liveFeedAdd', liveCdTitle: 'liveCdAdd', liveCeName: 'liveCeAdd' }[e.target.id];
+  const btn = { liveTicker1: 'liveTickerAdd', liveZip: 'liveZipBtn', liveTicker: 'liveTickerSave', liveFeedUrl: 'liveFeedAdd', liveCdTitle: 'liveCdAdd', liveCeName: 'liveCeAdd', liveBlockWord: 'liveBlockAdd' }[e.target.id];
   if (btn) { e.preventDefault(); $('#' + btn).click(); }
 });
 

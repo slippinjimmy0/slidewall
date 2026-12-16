@@ -86,6 +86,20 @@ public sealed class LiveSettings
     /// <summary>Weather cards get a background that matches the sky (sunny, night, rain, snow...).</summary>
     public bool WeatherBackgrounds { get; set; } = true;
     public bool NewsSummaries { get; set; } = true;
+    /// <summary>Words or phrases that keep a story off the news cards (checked in the headline and summary).</summary>
+    public List<string> NewsBlocked { get; set; } = new();
+
+    /// <summary>True if the story mentions a blocked word (whole words; "crash" also catches crashes, crashed, crashing).</summary>
+    public bool IsBlocked(string title, string summary)
+    {
+        if (NewsBlocked.Count == 0) return false;
+        string text = title + " " + summary;
+        foreach (var w in NewsBlocked)
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(w.Trim()) + @"(s|es|ed|d|ing)?(?![\p{L}\p{N}])",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return true;
+        return false;
+    }
     public bool RadarOnlyWhenWeather { get; set; }
     /// <summary>Weather icon set: emoji (Windows' own), meteocons, fluent (3D) or flat.</summary>
     public string Icons { get; set; } = "meteocons";
