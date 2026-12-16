@@ -232,6 +232,7 @@
   .traffic .tiles img.base { filter: saturate(.55); }
   [data-tone=light] .traffic .tiles img.base { filter: saturate(.5) brightness(1.02); }
   .traffic .tiles img.flow { opacity: .95; }
+  .traffic .tiles.thick img.flow { filter: url(#thicken); }
   .traffic img.plainmap { position: absolute; inset: 0; width: 100%; height: 100%; }
   .traffic.simple { background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--bg2) 70%, var(--bg1)), var(--bg1) 75%); }
   .traffic .towns { position: absolute; inset: 0; }
@@ -765,17 +766,19 @@ const cards = {
     };
     if (T.key) {
       const dark = tone === 'dark', k = encodeURIComponent(T.key), n = 2 ** tz, size = `width:${pct(512 * sc, W)};height:${pct(512 * sc, H)}`;
-      // Thicker color lines (TomTom's normal is 10); if TomTom won't draw that style thicker, the normal tile is used.
-      const wide = T.width && T.width !== 10 ? '&thickness=' + T.width : '';
+      // Thicker color lines: TomTom only draws thicker lines in its older color style (the others come back empty),
+      // so the lines are widened here instead: each colored pixel spreads a pixel or two (an SVG "dilate" filter).
+      const grow = T.width >= 20 ? 2.5 : T.width > 10 ? 1.25 : 0;
       const flow = T.roads === 'slow' ? (dark ? 'relative-delay-dark' : 'relative-delay') : (dark ? 'relative0-dark' : 'relative0');
       const tiles = [];
       for (let ty = Math.floor(top / 512); ty * 512 < top + H / sc; ty++)
         for (let tx = Math.floor(left / 512); tx * 512 < left + W / sc; tx++) {
           const x = ((tx % n) + n) % n, pos = `left:${pct(sx(tx * 512), W)};top:${pct(sy(ty * 512), H)};${size}`;
           if (T.style !== 'simple') tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
-          tiles.push(`<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512${wide}" alt=""${wide ? ` data-fallback="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512"` : ''}>`);
+          tiles.push(`<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
         }
-      map = (T.style === 'simple' ? simpleMap() : '') + `<div class="tiles">${tiles.join('')}</div>`;
+      map = (T.style === 'simple' ? simpleMap() : '') + (grow ? `<svg width="0" height="0" style="position:absolute"><filter id="thicken"><feMorphology operator="dilate" radius="${grow}"/></filter></svg>` : '') +
+        `<div class="tiles${grow ? ' thick' : ''}">${tiles.join('')}</div>`;
     } else {
       // Example only: the plain outline map, same area.
       const res = 2 * Math.PI * R / (512 * 2 ** T.zoom), x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
