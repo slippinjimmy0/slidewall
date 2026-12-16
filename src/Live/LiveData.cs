@@ -48,9 +48,12 @@ public sealed class LiveData
 
     public LiveData(Store store) => _store = store;
 
-    static HttpClient MakeClient()
+    // The Census map service usually answers in a fraction of a second but sometimes takes 30+ seconds.
+    static readonly HttpClient SlowHttp = MakeClient(75);
+
+    static HttpClient MakeClient(int seconds = 25)
     {
-        var h = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        var h = new HttpClient { Timeout = TimeSpan.FromSeconds(seconds) };
         // The weather service asks every program to identify itself.
         h.DefaultRequestHeaders.UserAgent.ParseAdd($"SlideWall/{Updater.CurrentText} (+https://github.com/{Updater.DefaultRepo})");
         h.DefaultRequestHeaders.Accept.ParseAdd("application/geo+json, application/json, application/rss+xml, application/xml, text/xml, */*");
@@ -177,7 +180,7 @@ public sealed class LiveData
 
         // Town names for the Radar map (urban areas), fetched again when the map is moved or zoomed.
         string mapKey = radarArea;
-        if (live.IsOn("radar") && mapKey != "" && mapKey != _mapKey && (mapKey != _mapTriedKey || now - _mapTriedAt > TimeSpan.FromMinutes(30)))
+        if (live.IsOn("radar") && mapKey != "" && mapKey != _mapKey && (mapKey != _mapTriedKey || now - _mapTriedAt > TimeSpan.FromMinutes(3)))
         {
             _mapTriedAt = now; _mapTriedKey = mapKey;
             var c = live.RadarCenter!.Value; double r = live.RadarRes;
@@ -213,7 +216,7 @@ public sealed class LiveData
             double hx = tlo * Math.PI / 180 * R, hy = Math.Log(Math.Tan(Math.PI / 4 + tla * Math.PI / 360)) * R;
             double tcx = hx + (0.5 - live.TrafficHomeX) * 1920 * tres, tcy = hy + (live.TrafficHomeY - 0.5) * 1080 * tres;
             string tkey = $"{tcx:F0},{tcy:F0},{tres:F1}";
-            if (tkey != _trafficPlacesKey && (tkey != _trafficPlacesTried || now - _trafficPlacesAt > TimeSpan.FromMinutes(30)))
+            if (tkey != _trafficPlacesKey && (tkey != _trafficPlacesTried || now - _trafficPlacesAt > TimeSpan.FromMinutes(3)))
             {
                 _trafficPlacesTried = tkey; _trafficPlacesAt = now;
                 await Try("traffic map towns", async () =>
@@ -409,7 +412,7 @@ public sealed class LiveData
                           : $"https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/{layer}/query") +
             $"?geometry={bbox}&geometryType=esriGeometryEnvelope&inSR=3857&spatialRel=esriSpatialRelIntersects" +
             $"&outFields=BASENAME,AREALAND,INTPTLAT,INTPTLON{(cities ? ",POP100" : "")}&orderByFields={(cities ? "POP100" : "AREALAND")}%20DESC&resultRecordCount={(cities ? 1000 : 150)}&returnGeometry=false&f=json";
-        using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
+        using var doc = JsonDocument.Parse(await SlowHttp.GetStringAsync(url));
         var list = new List<MapPlace>();
         foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
         {

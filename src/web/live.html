@@ -757,8 +757,8 @@ const cards = {
       const cx = hx + (.5 - T.homeX) * W * res, cy = hy + (T.homeY - .5) * H * res;
       const bbox = [cx - W / 2 * res, cy - H / 2 * res, cx + W / 2 * res, cy + H / 2 * res].map(v => v.toFixed(0)).join(',');
       // Town names, kept clear of the title, the list box, the color key and the scrolling message.
-      const lb = T.list === 'none' ? null : T.list === 'left' ? [0, W * T.x0] : [W * T.x1, W];
-      const blocked = b => b.y0 < H * .14 || b.y1 > H * .9 || b.x0 < W * .01 || b.x1 > W * .99 || (lb && b.x1 > lb[0] && b.x0 < lb[1] && b.y0 < H * .9) ||
+      // (The list box's real outline is only known once it's drawn: names under it are hidden then, see draw().)
+      const blocked = b => b.y0 < H * .14 || b.y1 > H * .9 || b.x0 < W * .01 || b.x1 > W * .99 ||
         (T.legend && b.y1 > H * .8 && (T.list === 'left' ? b.x1 > W * .75 : b.x0 < W * .25));
       return `<img class="plainmap" src="${radarMapUrl(bbox, W, H, T.shade !== false)}" alt=""><img class="plainmap" src="${roadsMapUrl(bbox, W, H, T.signs === true)}" alt="">
         <div class="towns">${radarTowns(cx, cy, res, W, H, W * T.homeX, H * T.homeY, data.trafficPlaces, blocked, 'traffic')}</div>`;
@@ -798,7 +798,7 @@ const cards = {
     const isSample = sample && !data.traffic;
     const updated = isSample ? 'Example' : T.updated ? 'Updated ' + fmtTime(new Date(T.updated)) + ' · TomTom' : 'TomTom';
     return `<div class="card traffic tone-${tone} ${T.style === 'simple' ? 'simple' : ''}">${map}
-      ${placeMarkers('traffic', (la, lo) => [sx(gx(lo)), sy(gy(la))], [vx0 + 8, H * .13, vx1 - 8, H * .89])}
+      ${placeMarkers('traffic', (la, lo) => [sx(gx(lo)), sy(gy(la))], [8, H * .13, W - 8, H * .89])}
       ${T.homeDot ? `<div class="home" style="left:${pct(W * T.homeX, W)};top:${(T.homeY * 100).toFixed(2)}%"></div>` : ''}${pins}
       <div class="over">${header('Traffic', updated)}</div>
       ${isSample ? '<div class="sample">EXAMPLE · NOT REAL TRAFFIC</div>' : ''}
@@ -1139,6 +1139,15 @@ function draw(name) {
   try { html = (cards[name] || cards.clock)(); } catch (e) { console.error(e); }
   $('#root').innerHTML = html || cards.clock();
   $('#root').dataset.card = html ? name : 'clock';
+  // Traffic: town names and location markers can be anywhere on the map, except under the list box.
+  const panel = $('#root .traffic .panel');
+  if (panel) {
+    const p = panel.getBoundingClientRect(), m = 8;
+    document.querySelectorAll('#root .traffic .town, #root .traffic .place').forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (r.right > p.left - m && r.left < p.right + m && r.bottom > p.top - m && r.top < p.bottom + m) el.style.visibility = 'hidden';
+    });
+  }
   document.querySelectorAll('.card[class*=sky-]').forEach(c => {
     const kind = [...c.classList].find(k => k.startsWith('sky-') && k !== 'sky-dawn' && k !== 'sky-dusk');
     const phase = c.classList.contains('sky-dawn') ? 'dawn' : c.classList.contains('sky-dusk') ? 'dusk' : '';
