@@ -60,7 +60,8 @@ public sealed class LiveRenderer
             bool has = key switch
             {
                 "weather" or "forecast" => _data.HasWeather,
-                "radar" => live.Lat is > 24 and < 50 && live.Lon is > -126 and < -66,   // NOAA radar covers the lower 48
+                "radar" => live.Lat is > 24 and < 50 && live.Lon is > -126 and < -66   // NOAA radar covers the lower 48
+                           && (!live.RadarOnlyWhenWeather || _data.RadarHasWeather),
                 "history" => _data.HasHistory,
                 "markets" => _data.HasMarkets,
                 "stocks" => _data.HasStocks,

@@ -107,6 +107,12 @@ public sealed class LiveData
             _newsAt = now;
         }
 
+        if (live.IsOn("radar") && live.RadarOnlyWhenWeather && live.Lat is double rla && live.Lon is double rlo && now - _rainAt > TimeSpan.FromMinutes(5))
+        {
+            _rainAt = now;
+            await Try("radar check", () => MeasureRain(rla, rlo));
+        }
+
         string mapKey = live.Lat is double mla && live.Lon is double mlo ? $"{mla:F3},{mlo:F3},380" : "";
         if (live.IsOn("radar") && mapKey != "" && mapKey != _mapKey && now - _mapTriedAt > TimeSpan.FromMinutes(30))
         {
@@ -210,6 +216,54 @@ public sealed class LiveData
     /// Towns and cities around the radar map, biggest first, from the Census Bureau's public map service
     /// (urban areas; public domain, no account). The card picks which names fit without crowding.
     /// </summary>
+    // ---- is anything on the radar? ----
+    DateTime _rainAt;
+    double? _rainShare;      // share of the radar map with rain or snow on it right now
+    DateTime _rainMeasuredAt;
+
+    /// <summary>Downloads a small copy of the current radar picture (same area as the Radar card) and measures how much of it has rain or snow.</summary>
+    async Task MeasureRain(double lat, double lon)
+    {
+        const double R = 6378137, res = 380 * 4; const int W = 480, H = 270;   // the card's area, at a quarter of the size
+        double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
+        string bbox = string.Join(",", new[] { x - W / 2.0 * res, y - H / 2.0 * res, x + W / 2.0 * res, y + H / 2.0 * res }.Select(v => v.ToString("F0", CultureInfo.InvariantCulture)));
+        var url = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetMap&layers=conus_bref_qcd&styles=&crs=EPSG:3857" +
+                  $"&bbox={bbox}&width={W}&height={H}&format=image/png&transparent=true";
+        var bytes = await Http.GetByteArrayAsync(url);
+        using var ms = new System.IO.MemoryStream(bytes);
+        var frame = System.Windows.Media.Imaging.BitmapFrame.Create(ms, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        var bgra = new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+        int w = bgra.PixelWidth, h = bgra.PixelHeight;
+        var px = new byte[w * h * 4];
+        bgra.CopyPixels(px, w * 4, 0);
+        int wet = 0;
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            int b = px[i], g = px[i + 1], r = px[i + 2], alpha = px[i + 3];
+            if (alpha <= 40) continue;
+            if (b - g > 25 && b - r > 25 && g < 165) continue;   // the faint gray-blue: barely-there echoes that usually don't reach the ground
+            wet++;
+        }
+        double share = (double)wet / (w * h);
+        bool before, after;
+        lock (_gate) { before = _rainShare >= 0.002; _rainShare = share; _rainMeasuredAt = DateTime.UtcNow; after = share >= 0.002; }
+        if (before != after) Log.Info(after ? $"Radar: rain or snow on the map ({share:P1}), showing the Radar card" : "Radar: nothing on the map, skipping the Radar card");
+    }
+
+    /// <summary>True when the Radar card is worth showing: some rain or snow on the map, or a weather alert. If the radar couldn't be checked lately, it's shown anyway.</summary>
+    public bool RadarHasWeather
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_alerts.Count > 0) return true;
+                if (_rainShare == null || DateTime.UtcNow - _rainMeasuredAt > TimeSpan.FromMinutes(30)) return true;
+                return _rainShare >= 0.002;   // more than a speck (stray echoes) — about a small county's worth
+            }
+        }
+    }
+
     async Task FetchMapPlaces(double lat, double lon, string key)
     {
         const double R = 6378137, res = 380, W = 1920, H = 1080;   // same area as the radar card (keep in step with live.html)

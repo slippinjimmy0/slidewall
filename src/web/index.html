@@ -129,6 +129,9 @@
   .live-group h4 { margin: 0; font-size: 14px; }
   .live-group .hint { color: var(--muted); font-size: 13px; margin: 0; }
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 10px; }
+  .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; padding: 22px 0 30px; font-size: 13px; color: var(--muted); }
+  .foot a { color: var(--muted); text-decoration: none; }
+  .foot a:hover { color: var(--text); text-decoration: underline; }
   .ctile { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--card); display: flex; flex-direction: column; gap: 6px; }
   .ctile.off .thumb { opacity: .35; filter: grayscale(.8); }
   .ctile .thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #0b1220; }
@@ -346,6 +349,13 @@
       </div>
     </details>
   </section>
+  <footer class="foot">
+    <span>SlideWall <span id="footVer"></span></span>
+    <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works</a>
+    <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new</a>
+    <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub</a>
+    <a href="#" id="footTop">Back to top ↑</a>
+  </footer>
 </div>
 
 <div class="modal" id="previewModal">
@@ -539,6 +549,7 @@ function render() {
   $('#helpMins').textContent = prettyMins(s.defaultPauseMinutes);
   if (!busy($('#defaultPause').parentElement)) $('#defaultPause').value = String(s.defaultPauseMinutes);
   $('#verNow').textContent = s.version;
+  $('#footVer').textContent = s.version;
   if (!busy($('#autoUpdate').parentElement)) $('#autoUpdate').checked = s.autoUpdate;
   $('#updResult').textContent = s.updateChecking ? 'Checking for updates…'
     : s.lastUpdateCheck ? `${s.lastUpdateResult || ''} (checked ${fmtWhen(s.lastUpdateCheck)})` : '';
@@ -868,6 +879,7 @@ $('#restoreFile').addEventListener('change', async e => {
     setTimeout(() => location.reload(), 9000);
   } catch (err) { toast(err.message); }
 });
+$('#footTop').addEventListener('click', e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); });
 $('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/auth/logout'); showLogin(false); });
 $('#logDetails').addEventListener('toggle', async e => {
   if (!e.target.open) return;
@@ -964,12 +976,13 @@ function renderLive() {
       <div class="gallery">${cardOrder().map((k, i, all) => {
         const c = live.cards.find(x => x.key === k), secs = (L.cardSeconds || {})[k] || 0;
         return `<div class="ctile ${on(k) ? '' : 'off'}" data-tile="${k}">
-          <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=${k}&framed=1&thumb=1" title="${esc(c.title)}"></iframe>
-            <a href="/live/?card=${k}" target="_blank" title="See ${esc(c.title)} full size"></a></div>
+          <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=${k}&framed=1&thumb=1${k === 'alerts' ? '&sample=1' : ''}" title="${esc(c.title)}"></iframe>
+            <a href="/live/?card=${k}${k === 'alerts' ? '&sample=1' : ''}" target="_blank" title="See ${esc(c.title)} full size"></a></div>
           <div class="top"><label><input type="checkbox" data-live-card="${k}" ${on(k) ? 'checked' : ''}><span class="n">${i + 1}</span> ${esc(c.title)}</label>
             <button class="mv" data-card-move="-1" data-key="${k}" title="Move earlier" ${i === 0 ? 'disabled' : ''}>◀</button>
             <button class="mv" data-card-move="1" data-key="${k}" title="Move later" ${i === all.length - 1 ? 'disabled' : ''}>▶</button></div>
-          <small>${esc(c.description)}</small>
+          <small>${esc(c.description)}${k === 'alerts' ? ' The picture is an example; real alerts show only when the weather service issues one.' : ''}</small>
+          ${k === 'radar' ? `<label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;cursor:pointer"><input type="checkbox" id="liveRadarWx" style="width:auto;margin-top:2px" ${L.radarOnlyWhenWeather ? 'checked' : ''}> Only show when there's rain, snow or a weather alert on the map</label>` : ''}
           <select data-card-secs="${k}" title="How long this card stays up">
             <option value="0">${L.secondsPerCard} seconds (usual)</option>
             ${[5, 8, 10, 15, 20, 30, 45, 60].filter(n => n !== L.secondsPerCard).map(n => `<option value="${n}" ${secs === n ? 'selected' : ''}>${n} seconds</option>`).join('')}
@@ -1051,6 +1064,11 @@ function renderLive() {
       <h4>Severe weather</h4>
       <label class="row" style="cursor:pointer"><input type="checkbox" id="liveTakeover" style="width:auto" ${L.alertTakeover ? 'checked' : ''}>
         During a tornado, severe thunderstorm or flash flood warning for ${L.place ? esc(L.place) : 'your zip code'}, show the warning on every screen until it ends</label>
+      <div class="ctile" style="max-width:420px;margin-top:8px">
+        <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=alerts&framed=1&thumb=1&sample=1" title="Example warning"></iframe>
+          <a href="/live/?card=alerts&sample=1" target="_blank" title="See the example full size"></a></div>
+        <small>What a warning looks like on the screens (an example, not a real alert). Click it to see it full size.</small>
+      </div>
     </div>`;
 }
 
@@ -1133,6 +1151,7 @@ $('#liveBody').addEventListener('change', async e => {
   if (t.id === 'liveTheme') { L.theme = t.value; return saveLive('Theme changed. The screen updates within a minute.'); }
   if (t.id === 'liveAccent') { L.accent = t.value; return saveLive('Highlight color changed'); }
   if (t.id === 'liveIcons') { L.icons = t.value; return saveLive('Weather icons changed. The screen updates within a minute.'); }
+  if (t.id === 'liveRadarWx') { L.radarOnlyWhenWeather = t.checked; return saveLive(t.checked ? 'Radar shows only when there\'s weather on the map' : 'Radar always shows', true); }
   if (t.id === 'liveSky') { L.weatherBackgrounds = t.checked; return saveLive(); }
   if (t.id === 'liveNewsSum') { L.newsSummaries = t.checked; return saveLive(t.checked ? 'Summaries on' : 'Headlines only'); }
   if (t.id === 'liveTakeover') { L.alertTakeover = t.checked; return saveLive(); }

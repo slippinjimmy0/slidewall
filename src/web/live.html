@@ -178,6 +178,16 @@
   .sky-storm { background: linear-gradient(180deg, #120c24 0%, #241c42 60%, #33295a 100%); }
   .sky-snow { background: linear-gradient(180deg, #3d4f6e 0%, #6a7f9f 60%, #8a9dba 100%); }
   .sky-fog { background: linear-gradient(180deg, #4b5563 0%, #6b7584 60%, #858e9c 100%); }
+  /* Sunrise and sunset versions */
+  .sky-clear-day.sky-dawn { background: linear-gradient(180deg, #22306a 0%, #5b5b9e 38%, #c98aa6 66%, #f5b48c 86%, #ffd9a0 100%); }
+  .sky-clear-day.sky-dusk { background: linear-gradient(180deg, #161c46 0%, #4a2f78 36%, #b04f7c 64%, #ec7a5a 86%, #ffad5c 100%); }
+  .sky-cloudy-day.sky-dawn { background: linear-gradient(180deg, #3a4260 0%, #6a6782 50%, #b2898f 82%, #d9a487 100%); }
+  .sky-cloudy-day.sky-dusk { background: linear-gradient(180deg, #2a2840 0%, #5a4462 50%, #a65f6c 82%, #d4805e 100%); }
+  .sky-rain.sky-dawn, .sky-rain.sky-dusk { background: linear-gradient(180deg, #1a2536 0%, #2f3a52 55%, #5a4f62 85%, #7a5f62 100%); }
+  .sky-storm.sky-dawn, .sky-storm.sky-dusk { background: linear-gradient(180deg, #120c24 0%, #2a1d44 55%, #57304e 85%, #7a3f4a 100%); }
+  .sky-snow.sky-dawn { background: linear-gradient(180deg, #3d4f6e 0%, #7a7f9f 55%, #b5a3b5 85%, #d9bcb4 100%); }
+  .sky-snow.sky-dusk { background: linear-gradient(180deg, #333f5e 0%, #6c6a8f 55%, #a98aa3 85%, #d0a29a 100%); }
+  .sky-fog.sky-dawn, .sky-fog.sky-dusk { background: linear-gradient(180deg, #4b5563 0%, #78737e 60%, #a8918a 100%); }
   .skyfx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
   .card[class*=sky-] > :not(.skyfx) { position: relative; z-index: 1; }
   .wnow .sunmoon { display: flex; gap: 2.4vw; margin-top: 3vh; font-size: 1.6vw; color: var(--muted); }
@@ -314,17 +324,32 @@ function radarTowns(cx, cy, res, W, H) {
 }
 
 function sky() {
-  const force = new URLSearchParams(location.search).get('sky');   // preview: ?sky=rain, ?sky=clear-night …
-  if (force) return 'sky-' + force;
+  const force = new URLSearchParams(location.search).get('sky');   // preview: ?sky=rain, ?sky=clear-night, ?sky=clear-dusk, ?sky=rain-dawn …
+  if (force) {
+    const m = force.match(/^(.*?)-(dawn|dusk)$/);
+    if (!m) return 'sky-' + force;
+    const base = m[1] === 'clear' || m[1] === 'cloudy' ? m[1] + '-day' : m[1];
+    return `sky-${base} sky-${m[2]}`;
+  }
   const n = data?.weather?.now;
   if (!n || data.weatherBackgrounds === false) return '';
   const c = n.icon || '';
-  if (/tsra|tornado|hurricane|tropical/.test(c)) return 'sky-storm';
-  if (/snow|blizzard|sleet|fzra/.test(c)) return 'sky-snow';
-  if (/rain/.test(c)) return 'sky-rain';
-  if (/fog|haze|smoke|dust/.test(c)) return 'sky-fog';
-  if (/ovc|bkn/.test(c)) return n.isDay ? 'sky-cloudy-day' : 'sky-cloudy-night';
-  return n.isDay ? 'sky-clear-day' : 'sky-clear-night';
+  const phase = sunPhase(), tag = phase ? ' sky-' + phase : '';
+  if (/tsra|tornado|hurricane|tropical/.test(c)) return 'sky-storm' + tag;
+  if (/snow|blizzard|sleet|fzra/.test(c)) return 'sky-snow' + tag;
+  if (/rain/.test(c)) return 'sky-rain' + tag;
+  if (/fog|haze|smoke|dust/.test(c)) return 'sky-fog' + tag;
+  if (/ovc|bkn/.test(c)) return (phase ? 'sky-cloudy-day' : n.isDay ? 'sky-cloudy-day' : 'sky-cloudy-night') + tag;
+  return (phase ? 'sky-clear-day' : n.isDay ? 'sky-clear-day' : 'sky-clear-night') + tag;
+}
+// 'dawn' from 40 minutes before sunrise to 50 after, 'dusk' from 50 minutes before sunset to 40 after, else ''.
+function sunPhase(now = new Date()) {
+  if (data?.lat == null) return '';
+  const s = sunTimes(data.lat, data.lon); if (!s) return '';
+  const min = 60000, t = now.valueOf();
+  if (t >= s.rise - 40 * min && t <= s.rise.valueOf() + 50 * min) return 'dawn';
+  if (t >= s.set - 50 * min && t <= s.set.valueOf() + 40 * min) return 'dusk';
+  return '';
 }
 
 // Sunrise and sunset (the standard NOAA/SunCalc formulas), worked out here so no extra service is needed.
@@ -538,7 +563,9 @@ const cards = {
   },
 
   alerts() {
-    const list = data.alerts || []; if (!list.length) return null;
+    let list = data.alerts || [];
+    if (!list.length && params.has('sample')) list = SAMPLE_ALERTS();
+    if (!list.length) return null;
     const a = list[0];
     const warning = /warning|emergency/i.test(a.event);
     const until = a.ends ? 'Until ' + fmtTime(a.ends) + (new Date(a.ends).toDateString() !== new Date().toDateString() ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'long' }) : '') : '';
@@ -669,6 +696,14 @@ function change(x) {
   const d = x.price - x.prevClose, p = d / x.prevClose * 100;
   return { cls: d >= 0 ? 'up' : 'down', arrow: d >= 0 ? '▲' : '▼', abs: (d >= 0 ? '+' : '−') + num(Math.abs(d)), pct: (d >= 0 ? '+' : '−') + Math.abs(p).toFixed(2) + '%' };
 }
+// What a warning looks like, for the preview on the control page (?card=alerts&sample=1). Never shown on the screens.
+const SAMPLE_ALERTS = () => [
+  { event: 'Tornado Warning', ends: new Date(Date.now() + 40 * 60000).toISOString(),
+    description: 'At ' + fmtTime(new Date(Date.now() - 4 * 60000)) + ', a severe thunderstorm capable of producing a tornado was located 8 miles southwest of ' + (data.place || 'town').split(',')[0] + ', moving northeast at 30 mph. Flying debris will be dangerous to anyone caught without shelter. Damage to roofs, windows and vehicles will occur.',
+    instruction: 'TAKE COVER NOW! Move to a basement or an interior room on the lowest floor of a sturdy building. Avoid windows.' },
+  { event: 'Severe Thunderstorm Watch' },
+];
+
 const EMPTY_HINTS = {
   celebrations: 'Add birthdays and work anniversaries on the control page. It shows the ones this week and next.',
   countdowns: 'Add a countdown on the control page.',
@@ -750,8 +785,8 @@ function rng(seed) {
   let a = 0; for (const ch of seed) a = (a * 31 + ch.charCodeAt(0)) | 0;
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-function skyScene(kind) {
-  const W = 1920, H = 1080, r = rng(kind + new Date().toDateString());
+function skyScene(kind, phase = '') {
+  const W = 1920, H = 1080, r = rng(kind + phase + new Date().toDateString());
   const between = (a, b) => a + r() * (b - a);
   const f = n => n.toFixed(1);
   let defs = `<filter id="b3"><feGaussianBlur stdDeviation="3"/></filter><filter id="b8"><feGaussianBlur stdDeviation="8"/></filter>
@@ -842,6 +877,22 @@ function skyScene(kind) {
       break;
     default: return '';
   }
+
+  // Sunrise / sunset: the sun low on the horizon (left in the morning, right in the evening) with a warm glow.
+  if (phase) {
+    const sx = phase === 'dawn' ? W * .22 : W * .78, sy = H * .97;
+    const warm = phase === 'dawn' ? '#ffcf8a' : '#ff9a52', pink = phase === 'dawn' ? '#f4a6b8' : '#e0607e';
+    const glow = `<ellipse cx="${f(sx)}" cy="${f(sy)}" rx="${W * .7}" ry="${H * .32}" fill="${warm}" opacity="${/clear|cloudy/.test(kind) ? .35 : .18}" filter="url(#b60)"/>`;
+    if (kind === 'sky-clear-day') {
+      body = glow + stars(phase === 'dusk' ? 60 : 40, H * .3, .45) +
+        `<circle cx="${f(sx)}" cy="${f(sy)}" r="${H * .3}" fill="${warm}" opacity=".35" filter="url(#b60)"/>
+         <circle cx="${f(sx)}" cy="${f(sy)}" r="${H * .085}" fill="#fff1d0" opacity=".85" filter="url(#b8)"/>` +
+        Array.from({ length: 5 }, () => `<ellipse cx="${f(between(0, W))}" cy="${f(between(H * .45, H * .78))}" rx="${f(between(180, 420))}" ry="${f(between(8, 18))}" fill="${pink}" opacity="${between(.25, .45).toFixed(2)}" filter="url(#b8)"/>`).join('');
+    } else if (kind === 'sky-cloudy-day') {
+      body = glow + `<circle cx="${f(sx)}" cy="${f(sy)}" r="${H * .07}" fill="#fff1d0" opacity=".5" filter="url(#b22)"/>` +
+        cloudBank(5, H * .05, H * .4, '#5c5672', .35, .55, 420, 760) + cloudBank(6, H * .45, H * .95, pink, .18, .32, 320, 620);
+    } else body = glow + body;   // rain, storm, snow, fog: the same scene with a warm glow low in the sky
+  }
   return `<svg class="skyfx" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`;
 }
 
@@ -850,8 +901,9 @@ function draw(name) {
   try { html = (cards[name] || cards.clock)(); } catch (e) { console.error(e); }
   $('#root').innerHTML = html || cards.clock();
   document.querySelectorAll('.card[class*=sky-]').forEach(c => {
-    const kind = [...c.classList].find(k => k.startsWith('sky-'));
-    c.insertAdjacentHTML('afterbegin', skyScene(kind));
+    const kind = [...c.classList].find(k => k.startsWith('sky-') && k !== 'sky-dawn' && k !== 'sky-dusk');
+    const phase = c.classList.contains('sky-dawn') ? 'dawn' : c.classList.contains('sky-dusk') ? 'dusk' : '';
+    c.insertAdjacentHTML('afterbegin', skyScene(kind, phase));
   });
   // Lists drop their last items rather than run off the bottom (into the ticker).
   document.querySelectorAll('.grow').forEach(box => {
@@ -897,7 +949,11 @@ if (!RENDER) (() => {
     if (only === 'radar' && !params.has('thumb')) { frameCount = 7; return; }
     if (only) {
       let has = false; try { has = !!cards[only]?.(); } catch { }
-      if (has || only === 'clock') draw(only);
+      if (has || only === 'clock') {
+        draw(only);
+        if (only === 'alerts' && params.has('sample') && !(data.alerts || []).length)
+          $('#root .card').insertAdjacentHTML('beforeend', '<div style="position:absolute;right:2.4vw;bottom:9vh;font-size:1.3vw;font-weight:700;letter-spacing:.1em;padding:.5vh 1vw;border-radius:.6vw;background:rgba(0,0,0,.45);color:#fff">EXAMPLE · NOT A REAL ALERT</div>');
+      }
       else $('#root').innerHTML = `<div class="card">${header(only)}<div class="empty">Nothing to show on this card right now,<br>so the screens skip it.<br><small style="font-size:.6em">${esc(EMPTY_HINTS[only] || '')}</small></div></div>`;
       return;
     }

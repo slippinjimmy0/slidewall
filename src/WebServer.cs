@@ -651,6 +651,7 @@ public static class WebServer
                 l.AlertTakeover = incoming.AlertTakeover;
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
                 l.NewsSummaries = incoming.NewsSummaries;
+                l.RadarOnlyWhenWeather = incoming.RadarOnlyWhenWeather;
                 l.NationalSources = (incoming.NationalSources ?? new()).Where(k => NationalNews.All.Any(n => n.Key == k)).Distinct().ToList();
                 l.Tickers = (incoming.Tickers ?? new()).Select(t => (t ?? "").Trim().ToUpperInvariant())
                     .Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[A-Z0-9.^=\-]{1,12}$")).Distinct().Take(12).ToList();
