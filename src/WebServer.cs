@@ -55,7 +55,7 @@ public static class WebServer
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(2));
         var app = builder.Build();
 
-        string html = Resource("index.html"), liveHtml = Resource("live.html");
+        string html = Resource("index.html"), liveHtml = Resource("live.html"), peekHtml = Resource("peek.html");
 
         // Everything under /api needs a login except the login endpoints themselves.
         app.Use(async (ctx, next) =>
@@ -423,6 +423,72 @@ public static class WebServer
             var order = o.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt32()).Distinct().Take(16).ToList();
             store.Update(s => s.ScreenOrder = order);
             return Results.Ok(new { ok = true });
+        });
+
+        // ---------- the hidden extra (/easteregg; not linked anywhere, no sign-in) ----------
+
+        object PeekView(AppState s) => new
+        {
+            on = s.Peek.On,
+            everyMinutes = s.Peek.EveryMinutes,
+            sizePercent = s.Peek.SizePercent,
+            edges = s.Peek.Edges,
+            hasImage = s.Peek.Image != "" && File.Exists(Path.Combine(store.DataDir, s.Peek.Image)),
+        };
+        app.MapGet("/easteregg", () => Results.Content(DevFile("peek.html") ?? peekHtml, "text/html; charset=utf-8"));
+        app.MapGet("/easteregg/api", () => Results.Ok(PeekView(store.Snapshot())));
+        app.MapPut("/easteregg/api", async (HttpContext ctx) =>
+        {
+            var b = await ReadJson(ctx);
+            store.Update(s =>
+            {
+                var p = s.Peek;
+                if (b.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False) p.On = on.GetBoolean();
+                if (b.TryGetProperty("everyMinutes", out var ev) && ev.TryGetInt32(out var e)) p.EveryMinutes = Math.Clamp(e, 1, 1440);
+                if (b.TryGetProperty("sizePercent", out var sz) && sz.TryGetInt32(out var z)) p.SizePercent = Math.Clamp(z, 3, 40);
+                if (b.TryGetProperty("edges", out var ed) && ed.ValueKind == JsonValueKind.Array)
+                    p.Edges = ed.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => PeekSettings.AllEdges.Contains(x)).Distinct().ToList();
+            });
+            return Results.Ok(PeekView(store.Snapshot()));
+        });
+        app.MapPost("/easteregg/api/image", async (HttpContext ctx) =>
+        {
+            var form = await ctx.Request.ReadFormAsync();
+            var file = form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0) return Error("Choose a picture.");
+            if (file.Length > 5 * 1024 * 1024) return Error("That picture is too big (5 MB at most).");
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (ext is not (".png" or ".gif" or ".jpg" or ".jpeg" or ".bmp")) return Error("Use a PNG, GIF, JPG or BMP picture.");
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+            try
+            {
+                ms.Position = 0;
+                var dec = System.Windows.Media.Imaging.BitmapDecoder.Create(ms, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                if (dec.Frames.Count == 0 || dec.Frames[0].PixelWidth < 8) return Error("That picture couldn't be read.");
+            }
+            catch { return Error("That picture couldn't be read."); }
+            string name = $"peek-{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+            await File.WriteAllBytesAsync(Path.Combine(store.DataDir, name), ms.ToArray());
+            string old = "";
+            store.Update(s => { old = s.Peek.Image; s.Peek.Image = name; });
+            if (old != "" && old != name) try { File.Delete(Path.Combine(store.DataDir, old)); } catch { }
+            return Results.Ok(PeekView(store.Snapshot()));
+        });
+        app.MapGet("/easteregg/api/image", () =>
+        {
+            var s = store.Snapshot();
+            var path = s.Peek.Image == "" ? "" : Path.Combine(store.DataDir, s.Peek.Image);
+            if (path == "" || !File.Exists(path)) return Results.NotFound();
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            return Results.File(File.ReadAllBytes(path), ext switch { ".png" => "image/png", ".gif" => "image/gif", ".bmp" => "image/bmp", _ => "image/jpeg" });
+        });
+        app.MapPost("/easteregg/api/now", () =>
+        {
+            var s = store.Snapshot();
+            if (s.Peek.Image == "") return Error("Upload a picture first.");
+            if (s.IsPaused(DateTime.UtcNow)) return Error("The screens are paused right now.");
+            return displays.PeekNow() ? Results.Ok(new { ok = true }) : Error("No screen is showing anything right now.");
         });
 
         // Put one deck (or nothing) on every monitor.

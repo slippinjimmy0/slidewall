@@ -36,6 +36,8 @@ public sealed class AppState
     public Dictionary<int, string> MonitorNames { get; set; } = new();
     /// <summary>Order the screens are listed on the control page (to match the wall). Screen numbers, first to last.</summary>
     public List<int> ScreenOrder { get; set; } = new();
+    /// <summary>The hidden "peek" extra: a small picture that pops in from a screen edge now and then.</summary>
+    public PeekSettings Peek { get; set; } = new();
     public bool Paused { get; set; }
     /// <summary>When a pause ends on its own. Null while paused = paused until someone resumes.</summary>
     public DateTime? ResumeAtUtc { get; set; }

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Windows.Media.Imaging;
 using System.Linq;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -163,12 +164,74 @@ public sealed class DisplayManager
         catch (Exception ex) { Log.Error("Live info tick failed", ex); }
 
         Refresh(state);
+        try { MaybePeek(state); } catch (Exception ex) { Log.Error("Peek failed", ex); }
 
         // Every 30 s: push windows back on top / into place in case something moved them.
         if (_ticks % 30 == 0)
             foreach (var w in _windows.Where(w => w.IsVisible)) w.Place();
 
         UpdateTray(state);
+    }
+
+    // ---------- the hidden peek ----------
+
+    readonly Random _rnd = new();
+    DateTime _nextPeekUtc = DateTime.MinValue;
+    string _peekKey = "";
+    BitmapSource? _peekPicture;
+    string _peekPictureKey = "";
+
+    void MaybePeek(AppState state)
+    {
+        var p = state.Peek;
+        string key = $"{p.On}|{p.EveryMinutes}";
+        if (key != _peekKey) { _peekKey = key; _nextPeekUtc = NextPeekTime(p); }
+        if (!p.On || DateTime.UtcNow < _nextPeekUtc) return;
+        _nextPeekUtc = NextPeekTime(p);
+        PeekNow(state);
+    }
+
+    DateTime NextPeekTime(PeekSettings p) =>
+        DateTime.UtcNow.AddMinutes(Math.Clamp(p.EveryMinutes, 1, 1440) * (0.6 + _rnd.NextDouble() * 0.8));
+
+    /// <summary>Pop the picture onto a random screen that's showing something. False if there's nothing to show it on.</summary>
+    public bool PeekNow() => _ui.Invoke(() => PeekNow(_store.Snapshot()));
+
+    bool PeekNow(AppState state)
+    {
+        var p = state.Peek;
+        if (state.IsPaused(DateTime.UtcNow) || (state.Live.AlertTakeover && _liveData.HasTakeoverAlert)) return false;
+        var pic = PeekPicture(p);
+        if (pic == null) return false;
+        var screens = _windows.Where(w => w.IsVisible && w.CurrentPath != null && !w.Identifying && !w.Peeking).ToList();
+        if (screens.Count == 0) return false;
+        var edges = p.Edges.Where(e => PeekSettings.AllEdges.Contains(e)).ToList();
+        if (edges.Count == 0) edges.Add("bottom");
+        screens[_rnd.Next(screens.Count)].Peek(pic, edges[_rnd.Next(edges.Count)], _rnd.NextDouble(), Math.Clamp(p.SizePercent, 3, 40) / 100.0);
+        return true;
+    }
+
+    BitmapSource? PeekPicture(PeekSettings p)
+    {
+        if (string.IsNullOrEmpty(p.Image)) return null;
+        var path = Path.Combine(_store.DataDir, p.Image);
+        if (!File.Exists(path)) return null;
+        string key = path + File.GetLastWriteTimeUtc(path).Ticks;
+        if (key == _peekPictureKey) return _peekPicture;
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = new Uri(path);
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            bmp.EndInit();
+            bmp.Freeze();
+            _peekPicture = bmp;
+        }
+        catch (Exception ex) { Log.Error("Couldn't load the peek picture", ex); _peekPicture = null; }
+        _peekPictureKey = key;
+        return _peekPicture;
     }
 
     void Refresh() => Refresh(_store.Snapshot());

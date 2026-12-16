@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shh</title>
+<style>
+  :root { --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #667085; --line: #e3e6eb; --accent: #d9480f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #12151b; --card: #1b1f27; --text: #e6e8ec; --muted: #98a1b0; --line: #2b313c; --accent: #ff8a4c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 620px; margin: 40px auto; padding: 0 18px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  .hint { color: var(--muted); font-size: 13px; }
+  input[type=number], input[type=text], input[type=password] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
+  input[type=number] { width: 80px; }
+  input[type=range] { width: 220px; }
+  button { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 8px 14px; border-radius: 9px; cursor: pointer; font: inherit; font-weight: 600; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pic { width: 120px; height: 120px; border: 1px dashed var(--line); border-radius: 10px; display: grid; place-items: center; overflow: hidden;
+    background: repeating-conic-gradient(#8881 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+  .pic img { max-width: 100%; max-height: 100%; }
+  .switch { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+  .switch input { width: 18px; height: 18px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d2330; color: #fff; padding: 10px 16px; border-radius: 9px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="app">
+    <h1>🤫 The hidden extra</h1>
+    <p class="sub">Every so often, a little picture pops in from the edge of a random screen for a few seconds and ducks back out. Blink and you miss it. Nothing on the screens page mentions this page.</p>
+
+    <section>
+      <label class="switch"><input type="checkbox" id="on"> Turned on</label>
+      <div class="row"><button id="test">Pop it out now</button><span class="hint" id="testHint">Shows it once on a random screen, to see how it looks.</span></div>
+    </section>
+
+    <section>
+      <h2>The picture</h2>
+      <div class="row">
+        <div class="pic" id="pic"><span class="hint">None yet</span></div>
+        <div>
+          <button id="choose">Upload a picture…</button>
+          <input type="file" id="file" accept=".png,.gif,.jpg,.jpeg,.bmp" class="hidden">
+          <p class="hint">A PNG with a see-through background looks best. Draw it standing up: it's turned to come in head-first from whichever edge.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>How often and how big</h2>
+      <div class="row">About every <input type="number" id="every" min="1" max="1440"> minutes <span class="hint">(each wait is random, from a bit sooner to a bit later)</span></div>
+      <div class="row">Size <input type="range" id="size" min="3" max="25" step="1"> <span id="sizeText" class="hint"></span></div>
+      <div class="row">Comes from:
+        <label><input type="checkbox" data-edge="bottom"> bottom</label>
+        <label><input type="checkbox" data-edge="top"> top</label>
+        <label><input type="checkbox" data-edge="left"> left</label>
+        <label><input type="checkbox" data-edge="right"> right</label>
+      </div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+let S = null;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
+async function api(method, url, body) {
+  const opts = { method, headers: {} };
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const r = await fetch(url, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+function render() {
+  $('#on').checked = S.on;
+  $('#every').value = S.everyMinutes;
+  $('#size').value = S.sizePercent;
+  $('#sizeText').textContent = `${S.sizePercent}% of the screen's height (about ${(S.sizePercent / 100 * 27).toFixed(1)} inches tall on a 55-inch TV)`;
+  document.querySelectorAll('[data-edge]').forEach(c => c.checked = S.edges.includes(c.dataset.edge));
+  $('#pic').innerHTML = S.hasImage ? `<img src="/easteregg/api/image?t=${Date.now()}" alt="">` : '<span class="hint">None yet</span>';
+}
+async function load() { S = await api('GET', '/easteregg/api'); render(); }
+async function save(msg) {
+  try { S = await api('PUT', '/easteregg/api', S); render(); if (msg) toast(msg); } catch (e) { toast(e.message); load().catch(() => {}); }
+}
+
+$('#on').addEventListener('change', e => { S.on = e.target.checked; save(S.on ? 'On. Keep an eye on the screens…' : 'Off'); });
+$('#every').addEventListener('change', e => { S.everyMinutes = Math.max(1, Math.min(1440, Number(e.target.value) || 30)); save('Saved'); });
+$('#size').addEventListener('input', e => { S.sizePercent = Number(e.target.value); render(); });
+$('#size').addEventListener('change', () => save('Saved'));
+document.querySelectorAll('[data-edge]').forEach(c => c.addEventListener('change', () => {
+  S.edges = [...document.querySelectorAll('[data-edge]')].filter(x => x.checked).map(x => x.dataset.edge);
+  save(S.edges.length ? 'Saved' : 'No edges ticked, so it comes from the bottom');
+}));
+$('#test').addEventListener('click', async () => {
+  try { await api('POST', '/easteregg/api/now'); toast('Look at the screens!'); } catch (e) { toast(e.message); }
+});
+$('#choose').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  try { S = await api('POST', '/easteregg/api/image', fd); render(); toast('Picture saved'); } catch (err) { toast(err.message); }
+  e.target.value = '';
+});
+load().catch(e => toast(e.message));
+</script>
+</body>
+</html>

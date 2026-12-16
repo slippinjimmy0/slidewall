@@ -125,7 +125,10 @@ public sealed class PlayerWindow : Window
         Panel.SetZIndex(_tickerBand, 5);
         Panel.SetZIndex(_identifyBox, 10);
         Panel.SetZIndex(_hintBar, 11);
-        Content = new Grid { Children = { _imgA, _imgB, _tickerBand, _identifyBox, _hintBar } };
+        _peekImage = new Image { Stretch = Stretch.Uniform, RenderTransformOrigin = new Point(0.5, 0.5), Visibility = Visibility.Collapsed };
+        _peekLayer = new Canvas { ClipToBounds = true, IsHitTestVisible = false, Children = { _peekImage } };
+        Panel.SetZIndex(_peekLayer, 4);   // under the scrolling message, so from the bottom he peeks over it
+        Content = new Grid { Children = { _imgA, _imgB, _tickerBand, _peekLayer, _identifyBox, _hintBar } };
         SizeChanged += (_, _) => RestartTicker();
 
         _hintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -227,6 +230,75 @@ public sealed class PlayerWindow : Window
     }
 
     /// <summary>Scrolling message along the bottom of the screen (null = none).</summary>
+    readonly Canvas _peekLayer;
+    readonly Image _peekImage;
+
+    /// <summary>True while a peek is on this screen.</summary>
+    public bool Peeking { get; private set; }
+
+    /// <summary>
+    /// Pops the picture in from one edge, holds it for a moment with a little wiggle, and ducks it back out.
+    /// edge: bottom/top/left/right; along: 0-1 position along that edge; sizeFraction: picture height / screen height.
+    /// </summary>
+    public void Peek(BitmapSource picture, string edge, double along, double sizeFraction)
+    {
+        if (Peeking || !IsVisible || ActualHeight <= 0) return;
+        double sw = ActualWidth, sh = ActualHeight;
+        double h = Math.Max(24, sh * sizeFraction), w = h * picture.PixelWidth / Math.Max(1, picture.PixelHeight);
+        _peekImage.Source = picture;
+        _peekImage.Width = w;
+        _peekImage.Height = h;
+
+        // Head first: upright from the bottom, upside down from the top, sideways from the sides.
+        double angle = edge switch { "top" => 180, "left" => 90, "right" => -90, _ => 0 };
+        double depth = h * 0.8;             // how far he comes out (most of the way)
+        double cx, cy, dx = 0, dy = 0;       // centre while hidden, and the direction he moves in
+        double margin = 0.12;
+        along = margin + along * (1 - 2 * margin);
+        switch (edge)
+        {
+            case "top": cx = sw * along; cy = -h / 2; dy = depth; break;
+            case "left": cx = -h / 2; cy = sh * along; dx = depth; break;
+            case "right": cx = sw + h / 2; cy = sh * along; dx = -depth; break;
+            default:
+                // With the scrolling message showing, rise from behind it and peek over the top.
+                double band = _tickerBand.Visibility == Visibility.Visible ? _tickerBand.ActualHeight : 0;
+                cx = sw * along; cy = sh + h / 2; dy = -(depth + band); break;
+        }
+        Canvas.SetLeft(_peekImage, cx - w / 2);
+        Canvas.SetTop(_peekImage, cy - h / 2);
+        var wiggle = new RotateTransform(0);
+        var move = new TranslateTransform();
+        _peekImage.RenderTransform = new TransformGroup { Children = { new RotateTransform(angle), wiggle, move } };
+        _peekImage.Visibility = Visibility.Visible;
+        Peeking = true;
+
+        // Out (0.7 s, with a little overshoot), hold about 2.6 s with a small wobble, back in (0.6 s).
+        var outAt = TimeSpan.Zero; var holdAt = TimeSpan.FromSeconds(0.7); var backAt = TimeSpan.FromSeconds(3.3); var end = TimeSpan.FromSeconds(3.9);
+        AnimationTimeline Slide(double to)
+        {
+            var a = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            a.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(outAt)));
+            a.KeyFrames.Add(new EasingDoubleKeyFrame(to, KeyTime.FromTimeSpan(holdAt), new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.4 }));
+            a.KeyFrames.Add(new LinearDoubleKeyFrame(to, KeyTime.FromTimeSpan(backAt)));
+            a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(end), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            return a;
+        }
+        var wob = new DoubleAnimationUsingKeyFrames();
+        wob.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.0))));
+        foreach (var (t, v) in new[] { (1.25, 6.0), (1.55, -5.0), (1.85, 4.0), (2.15, -3.0), (2.45, 0.0) })
+            wob.KeyFrames.Add(new EasingDoubleKeyFrame(v, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(t)), new SineEase()));
+        var main = Slide(dx != 0 ? dx : dy);
+        main.Completed += (_, _) =>
+        {
+            _peekImage.Visibility = Visibility.Collapsed;
+            _peekImage.Source = null;
+            Peeking = false;
+        };
+        wiggle.BeginAnimation(RotateTransform.AngleProperty, wob);
+        move.BeginAnimation(dx != 0 ? TranslateTransform.XProperty : TranslateTransform.YProperty, main);
+    }
+
     /// <summary>Colors the ticker to match the Live info theme (background, text and top-line accent as #rrggbb).</summary>
     public void SetTickerColors(string background, string text, string accent)
     {
