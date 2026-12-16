@@ -769,6 +769,7 @@ public static class WebServer
                 l.TrafficLegend = incoming.TrafficLegend;
                 l.TrafficMapStyle = incoming.TrafficMapStyle == "simple" ? "simple" : "tomtom";
                 l.RadarZoomSteps = Math.Clamp(incoming.RadarZoomSteps, -4, 12);
+                l.RadarShade = incoming.RadarShade; l.TrafficShade = incoming.TrafficShade; l.TrafficSigns = incoming.TrafficSigns;
                 l.RadarMoveX = Math.Clamp(incoming.RadarMoveX, -10, 10);
                 l.RadarMoveY = Math.Clamp(incoming.RadarMoveY, -10, 10);
                 l.PlacesOnRadar = incoming.PlacesOnRadar;

@@ -33,7 +33,7 @@ public sealed class LiveData
     bool _marketOpen;
     string _tickersKey = "";
     string _historyDay = "";
-    List<MapPlace> _mapPlaces = new(), _trafficPlaces = new();
+    List<MapPlace> _mapPlaces = new(), _trafficPlaces = new(), _radarCities = new();
     string _mapKey = "", _mapTriedKey = "", _trafficPlacesKey = "", _trafficPlacesTried = "";
     DateTime _trafficPlacesAt;
     DateTime _mapTriedAt;
@@ -184,7 +184,8 @@ public sealed class LiveData
             await Try("radar map towns", async () =>
             {
                 var list = await FetchMapPlaces(88, c.X, c.Y, r);
-                lock (_gate) _mapPlaces = list;
+                var cities = await FetchMapPlaces(28, c.X, c.Y, r);   // so towns with a store get their own names
+                lock (_gate) { _mapPlaces = list; _radarCities = cities; }
                 _mapKey = mapKey; Changed();
             });
         }
@@ -372,6 +373,29 @@ public sealed class LiveData
         }
     }
 
+    /// <summary>The cities the saved locations are in ("123 Main St, Norman, OK 73069" -> "norman").</summary>
+    static HashSet<string> StoreCities(LiveSettings live) =>
+        live.Places.Select(p => p.Address.Split(','))
+                   .Where(parts => parts.Length >= 3).Select(parts => parts[^2].Trim().ToLowerInvariant()).ToHashSet();
+
+    /// <summary>Town names for a map, in the order they get a spot: towns with a store first (biggest first), then the
+    /// usual list. Big ones (100,000+ people, or the six biggest of the usual list) are drawn bolder.</summary>
+    static List<MapPlace> TownNames(List<MapPlace> usual, List<MapPlace> cities, HashSet<string> storeCities)
+    {
+        var list = new List<MapPlace>(); var seen = new HashSet<string>();
+        foreach (var c in cities.Where(c => storeCities.Contains(c.Name.ToLowerInvariant())).OrderByDescending(c => c.Pop))
+            if (seen.Add(c.Name.ToLowerInvariant())) list.Add(new MapPlace { Name = c.Name, Lat = c.Lat, Lon = c.Lon, Pop = c.Pop, Big = c.Pop >= 100_000 });
+        int i = 0;
+        foreach (var u in usual)
+        {
+            bool big = i++ < 6;
+            var key = u.Name.ToLowerInvariant();
+            if (!seen.Add(key)) { if (big) list.First(x => x.Name.ToLowerInvariant() == key).Big = true; continue; }
+            list.Add(new MapPlace { Name = u.Name, Lat = u.Lat, Lon = u.Lon, Pop = u.Pop, Big = big });
+        }
+        return list;
+    }
+
     /// <param name="layer">88 = urban areas (for a state-wide map), 28 = incorporated places (cities and towns, for a metro map).</param>
     /// <param name="x">Middle of the map in web-Mercator meters; the map is 1920×1080 at <paramref name="res"/> meters a pixel.</param>
     static async Task<List<MapPlace>> FetchMapPlaces(int layer, double x, double y, double res)
@@ -384,7 +408,7 @@ public sealed class LiveData
         var url = (cities ? "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/26/query"
                           : $"https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/{layer}/query") +
             $"?geometry={bbox}&geometryType=esriGeometryEnvelope&inSR=3857&spatialRel=esriSpatialRelIntersects" +
-            $"&outFields=BASENAME,AREALAND,INTPTLAT,INTPTLON&orderByFields={(cities ? "POP100" : "AREALAND")}%20DESC&resultRecordCount=150&returnGeometry=false&f=json";
+            $"&outFields=BASENAME,AREALAND,INTPTLAT,INTPTLON{(cities ? ",POP100" : "")}&orderByFields={(cities ? "POP100" : "AREALAND")}%20DESC&resultRecordCount={(cities ? 1000 : 150)}&returnGeometry=false&f=json";
         using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
         var list = new List<MapPlace>();
         foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
@@ -395,7 +419,8 @@ public sealed class LiveData
             name = name.Split("--")[0].Trim();                               // -> "Sherman"
             if (name == "") continue;
             double Coord(string n) => double.Parse(a.GetProperty(n).GetString() ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-            list.Add(new MapPlace { Name = name, Lat = Coord("INTPTLAT"), Lon = Coord("INTPTLON"), Area = a.GetProperty("AREALAND").GetDouble() });
+            list.Add(new MapPlace { Name = name, Lat = Coord("INTPTLAT"), Lon = Coord("INTPTLON"), Area = a.GetProperty("AREALAND").GetDouble(),
+                                    Pop = cities && a.TryGetProperty("POP100", out var pp) && pp.ValueKind == JsonValueKind.Number ? pp.GetDouble() : 0 });
         }
         return list;
     }
@@ -485,6 +510,19 @@ public sealed class LiveData
     /// <summary>Finds an address on the map with the Census Bureau's free geocoder (US street addresses, no key needed).
     /// Returns null if it can't be found.</summary>
     public static async Task<(double Lat, double Lon)?> FindAddress(string address)
+    {
+        if (await FindExact(address) is { } spot) return spot;
+        // The Census list sometimes lacks one house number ("4701 S May" when it has 4700 across the street):
+        // the numbers next to it are the same spot on a city-sized map.
+        var m = Regex.Match(address, @"^\s*(\d+)(\s.*)$");
+        if (!m.Success) return null;
+        long n = long.Parse(m.Groups[1].Value);
+        foreach (var d in new[] { -1, 1, -2, 2 })
+            if (n + d > 0 && await FindExact((n + d) + m.Groups[2].Value) is { } near) return near;
+        return null;
+    }
+
+    static async Task<(double Lat, double Lon)?> FindExact(string address)
     {
         string url = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=" + Uri.EscapeDataString(address) +
                      "&benchmark=Public_AR_Current&format=json";
@@ -965,15 +1003,15 @@ public sealed class LiveData
                 newsSummaries = live.NewsSummaries,
                 icons = live.Icons,
                 font = live.Font,
-                mapPlaces = _mapPlaces,
-                radarLook = new { res = live.RadarRes, mx = live.RadarMoveX, my = live.RadarMoveY },
-                trafficPlaces = live.TrafficMapStyle == "simple" ? _trafficPlaces : null,
+                mapPlaces = TownNames(_mapPlaces, _radarCities, StoreCities(live)),
+                radarLook = new { res = live.RadarRes, mx = live.RadarMoveX, my = live.RadarMoveY, shade = live.RadarShade },
+                trafficPlaces = live.TrafficMapStyle == "simple" ? TownNames(_trafficPlaces, _trafficPlaces, StoreCities(live)) : null,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
                 traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, updated = _trafficUpdated, items = _traffic.Where(t => live.TrafficClosures || t.Icon != 8).Take(live.TrafficListCount) } : null,
                 // How the Traffic card looks (also used by the example before a key is added).
                 places = live.Places.Count == 0 ? null : new { radar = live.PlacesOnRadar, traffic = live.PlacesOnTraffic, marker = live.PlaceMarker, names = live.PlaceNames,
                     list = live.Places.Select(p => new { name = p.Name, lat = p.Lat, lon = p.Lon }) },
-                trafficLook = new { style = live.TrafficMapStyle, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
+                trafficLook = new { style = live.TrafficMapStyle, shade = live.TrafficShade, signs = live.TrafficSigns, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
                     listSize = live.TrafficListSize, count = live.TrafficListCount, tone = live.TrafficMapTone, legend = live.TrafficLegend, homeDot = live.TrafficHomeDot,
                     x0 = live.TrafficVisible.X0, x1 = live.TrafficVisible.X1 },
                 gameOn = _games.Any(g => g.State == "in"),
@@ -1065,6 +1103,9 @@ public sealed class MapPlace
     public double Lat { get; set; }
     public double Lon { get; set; }
     public double Area { get; set; }
+    public double Pop { get; set; }
+    /// <summary>Drawn larger and bolder on the map.</summary>
+    public bool Big { get; set; }
 }
 
 public sealed class TrafficItem

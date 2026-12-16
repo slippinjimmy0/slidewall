@@ -33,7 +33,7 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 - "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
 
-The **Radar map** section zooms the Radar in or out and moves it with arrows, like the Traffic map. Traffic can use TomTom's street map or a **simple map** like the Radar's (Census counties, highways and town names) with the traffic colors on top; the simple one uses half the TomTom map pictures.
+The **Radar map** section zooms the Radar in or out and moves it with arrows, like the Traffic map. Traffic can use TomTom's street map or a **simple map** like the Radar's (Census counties, highways and town names) with the traffic colors on top; the simple one uses half the TomTom map pictures. Both plain maps can drop the city shading, and the simple Traffic map's highway signs are off unless turned on. Towns with one of your locations get their names first, placed so they don't cover a marker.
 
 **Your locations** (under What's on them) puts the company's own stores or offices on the Radar and Traffic maps as dots or the company logo, with or without names. Type them one per line (`Name | street address`) or import a spreadsheet (.xlsx or .csv with headings like Name, Address, City, State, Zip, and optionally Latitude and Longitude). Addresses are found with the Census Bureau's free geocoder; any it can't find are listed so they can be fixed. **Download as a spreadsheet** saves the list. The list is kept only in that PC's settings.
 

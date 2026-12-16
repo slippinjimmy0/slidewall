@@ -95,6 +95,11 @@ public sealed class LiveSettings
     public string TrafficMapStyle { get; set; } = "tomtom";
     /// <summary>Radar map zoom from the control page, in quarter steps (0 = the usual view, about 450 miles across; + is closer).</summary>
     public int RadarZoomSteps { get; set; }
+    /// <summary>Shade the built-up parts of towns on the plain map (Radar / simple Traffic map).</summary>
+    public bool RadarShade { get; set; } = true;
+    public bool TrafficShade { get; set; } = true;
+    /// <summary>Route number signs on the simple Traffic map's highways (off: just the lines).</summary>
+    public bool TrafficSigns { get; set; }
     /// <summary>Radar map nudges, in steps of 5% of the screen: +X shows more to the east, +Y more to the south.</summary>
     public int RadarMoveX { get; set; }
     public int RadarMoveY { get; set; }
