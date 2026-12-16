@@ -71,7 +71,21 @@ public sealed class LiveData
 
     /// <summary>Fetch again soon (after settings change).</summary>
     /// <summary>Settings changed: redraw the cards and fetch anything new right away.</summary>
-    public void Kick() { Changed(); if (_kick.CurrentCount == 0) _kick.Release(); }
+    public void Kick() { Changed(); TrafficVersion++; if (_kick.CurrentCount == 0) _kick.Release(); }
+
+    /// <summary>Bumped only when the traffic data or the settings change, so the Traffic card (about 40 map pictures from
+    /// TomTom each time) isn't redrawn just because the weather or news changed.</summary>
+    public int TrafficVersion { get; private set; }
+
+    /// <summary>How often to ask TomTom for traffic: often at rush hour, rarely overnight (local time).</summary>
+    public static TimeSpan TrafficEvery(DateTime local)
+    {
+        double h = local.Hour + local.Minute / 60.0;
+        bool weekday = local.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+        if (h < 5 || h >= 22) return TimeSpan.FromMinutes(30);                                   // night
+        if (weekday && ((h >= 6 && h < 9.5) || (h >= 15.5 && h < 19))) return TimeSpan.FromMinutes(3);   // rush hours
+        return TimeSpan.FromMinutes(10);
+    }
 
     /// <summary>Is anyone using Live info? If not, nothing is fetched.</summary>
     static bool InUse(AppState s) =>
@@ -86,7 +100,7 @@ public sealed class LiveData
 
         // Night theme: when sunset or sunrise switches it, the cards need drawing again.
         var themeNow = Themes.KeyNow(live, now);
-        if (_themeNow != null && themeNow != _themeNow) { Log.Info($"Theme switched to {Themes.Get(live, themeNow).Name} for the {(Themes.IsNight(live, now) ? "night" : "day")}"); Changed(); }
+        if (_themeNow != null && themeNow != _themeNow) { Log.Info($"Theme switched to {Themes.Get(live, themeNow).Name} for the {(Themes.IsNight(live, now) ? "night" : "day")}"); Changed(); TrafficVersion++; }
         _themeNow = themeNow;
 
         string loc = live.Lat is { } la && live.Lon is { } lo ? $"{la:0.####},{lo:0.####}" : "";
@@ -125,17 +139,17 @@ public sealed class LiveData
             await Try("radar map towns", () => FetchMapPlaces(live.Lat!.Value, live.Lon!.Value, mapKey));
         }
 
-        // Traffic: crashes, closures and slowdowns, every 5 minutes while the card is on.
-        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc + "|" + live.TrafficZoom : "";
-        if (trafficKey != _trafficKey) { _trafficKey = trafficKey; _trafficAt = default; lock (_gate) _traffic = null; Changed(); }
-        if (trafficKey != "" && now - _trafficAt > TimeSpan.FromMinutes(5))
+        // Traffic: crashes, closures and slowdowns while the card is on: every 3 minutes at rush hour, 10 in the day, 30 at night.
+        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc + "|" + live.TrafficZoom + "|" + live.TrafficMoveX + "," + live.TrafficMoveY : "";
+        if (trafficKey != _trafficKey) { _trafficKey = trafficKey; _trafficAt = default; lock (_gate) _traffic = null; Changed(); TrafficVersion++; }
+        if (trafficKey != "" && now - _trafficAt > TrafficEvery(DateTime.Now) - TimeSpan.FromSeconds(20))
         {
             _trafficAt = now;
             await Try("traffic", async () =>
             {
-                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value, live.TrafficZoom);
+                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value, live.TrafficZoom, live.TrafficHomeX, live.TrafficHomeY);
                 lock (_gate) { _traffic = list; _trafficUpdated = DateTime.UtcNow; }
-                Changed();
+                Changed(); TrafficVersion++;
             });
         }
 
@@ -371,17 +385,15 @@ public sealed class LiveData
 
     /// <summary>The Traffic card's map uses 512-pixel tiles at zoom 10 (about 76 meters a pixel: a whole metro area on a
     /// 1920×1080 card) or 11 (closer in), set on the control page. Keep in step with live.html.</summary>
-    public const double TrafficHomeX = 0.32;
-    public const double TrafficHomeY = 0.37;   // above the middle: shows more to the south (Norman from Oklahoma City), and the message covers the bottom   // home sits a third of the way across; the list is on the right
 
     /// <summary>The visible map area (west, south, east, north) of the Traffic card: the left part, beside the list.</summary>
-    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon, int zoom)
+    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon, int zoom, double homeX = 0.32, double homeY = 0.37)
     {
         const double R = 6378137;
         double res = 2 * Math.PI * R / (512 * Math.Pow(2, zoom));
         double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
-        double left = x - 1920 * TrafficHomeX * res, right = x + 1920 * (0.64 - TrafficHomeX) * res;
-        double top = y + 1080 * TrafficHomeY * res, bottom = y - 1080 * (0.91 - TrafficHomeY) * res;   // down to the scrolling message
+        double left = x - 1920 * homeX * res, right = x + 1920 * (0.64 - homeX) * res;
+        double top = y + 1080 * homeY * res, bottom = y - 1080 * (0.91 - homeY) * res;   // down to the scrolling message
         static double Lon(double mx) => mx / R * 180 / Math.PI;
         static double Lat(double my) => (2 * Math.Atan(Math.Exp(my / R)) - Math.PI / 2) * 180 / Math.PI;
         return (Lon(left), Lat(bottom), Lon(right), Lat(top));
@@ -407,9 +419,9 @@ public sealed class LiveData
         catch { return "Couldn't reach TomTom right now. Try again in a minute."; }
     }
 
-    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon, int zoom)
+    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon, int zoom, double homeX, double homeY)
     {
-        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon, zoom)));
+        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon, zoom, homeX, homeY)));
         var list = new List<TrafficItem>();
         foreach (var f in doc.RootElement.GetProperty("incidents").EnumerateArray())
         {
@@ -448,7 +460,7 @@ public sealed class LiveData
         // The same crash or closure is often reported once for each direction (A to B, then B to A); keep one.
         return list.OrderByDescending(t => t.Rank)
             .GroupBy(t => (t.Kind, t.Road, string.CompareOrdinal(t.From, t.To) <= 0 ? t.From + "|" + t.To : t.To + "|" + t.From))
-            .Select(g => g.First()).Take(6).ToList();
+            .Select(g => g.First()).Take(16).ToList();   // more than fit, so the list stays full when closures are hidden
     }
 
     async Task<JsonDocument> GetJson(string url)
@@ -865,8 +877,8 @@ public sealed class LiveData
                 font = live.Font,
                 mapPlaces = _mapPlaces,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
-                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = TrafficHomeX, homeY = TrafficHomeY, updated = _trafficUpdated, items = _traffic } : null,
-                trafficZoom = live.TrafficZoom,
+                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, updated = _trafficUpdated, items = _traffic.Where(t => live.TrafficClosures || t.Icon != 8).Take(6) } : null,
+                trafficZoom = live.TrafficZoom, trafficHome = new[] { live.TrafficHomeX, live.TrafficHomeY },
                 gameOn = _games.Any(g => g.State == "in"),
                 markets = _indices,
                 stocks = _stocks,

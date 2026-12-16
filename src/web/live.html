@@ -670,7 +670,7 @@ const cards = {
   // incidents numbered on the map and listed beside it. ?sample=1 shows made-up incidents on the plain map.
   traffic() {
     const sample = params.has('sample') && data.lat != null;
-    const T = data.traffic || (sample ? { zoom: data.trafficZoom || 10, homeX: .32, homeY: .37, items: SAMPLE_TRAFFIC() } : null);
+    const T = data.traffic || (sample ? { zoom: data.trafficZoom || 10, homeX: (data.trafficHome || [.32])[0], homeY: (data.trafficHome || [0, .37])[1], items: SAMPLE_TRAFFIC() } : null);
     if (!T || data.lat == null) return null;
     const R = 6378137, world = 512 * 2 ** T.zoom, W = 1920, H = 1080;
     const gx = lon => (lon + 180) / 360 * world;
@@ -838,7 +838,7 @@ const EMPTY_HINTS = {
   localnews: 'Add a local news site on the control page.',
   stocks: 'Add stock symbols on the control page.',
   history: 'Loads from Wikipedia once a day.',
-  traffic: 'Add a free TomTom key on the control page (What\'s on them, Traffic).',
+  traffic: 'Needs a free TomTom key (control page, What\'s on them, Traffic). Once a key is added, the map fills in within a few minutes.',
   weather: 'Set the zip code on the control page.', forecast: 'Set the zip code on the control page.', radar: 'Set the zip code on the control page.',
 };
 

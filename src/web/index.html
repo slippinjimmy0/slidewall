@@ -150,6 +150,8 @@
   .fgrid > .fl { font-weight: 600; font-size: 14px; padding-top: 7px; }
   .fgrid > div:not(.fl):not(.row) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   @media (max-width: 640px) { .fgrid { grid-template-columns: 1fr; gap: 4px; } .fgrid > .fl { padding-top: 12px; } }
+  .traf-prev { position: relative; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .traf-prev iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
   .peek { font-size: 13px; color: var(--accent); text-decoration: none; white-space: nowrap; }
   .peek:hover { text-decoration: underline; }
   .live-group { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -967,7 +969,7 @@ function cardOrder() {
 }
 // Thumbnails are full-size card pages shrunk to fit their tile.
 function fitThumbs() {
-  document.querySelectorAll('.ctile .thumb').forEach(t => { const f = t.querySelector('iframe'); if (f) f.style.transform = `scale(${t.clientWidth / 1920})`; });
+  document.querySelectorAll('.ctile .thumb, .traf-prev').forEach(t => { const f = t.querySelector('iframe'); if (f) f.style.transform = `scale(${t.clientWidth / 1920})`; });
 }
 addEventListener('resize', fitThumbs);
 
@@ -1050,11 +1052,17 @@ function renderLive() {
       <div class="row"><input id="liveBlockWord" placeholder="Word or phrase (e.g. shooting)" maxlength="60" style="width:260px">
         <button class="btn small" id="liveBlockAdd">Add</button></div>`)}
     ${sec('traffic', 'Traffic', L.trafficKey ? ['traffic'] : [], L.trafficKey ? 'TomTom key added' : '<span class="warn">Needs a free TomTom key</span>', `
-      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes, closures and slowdowns, updated every 5 minutes.</p>
+      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes and slowdowns. It checks every 3 minutes at weekday rush hours, every 10 minutes the rest of the day, and every 30 minutes overnight.</p>
         <div class="row"><span>Key: <code>${esc(L.trafficKey.slice(0, 4))}…${esc(L.trafficKey.slice(-4))}</code></span>
           <button class="btn small" id="liveTrafficDel">Remove key</button> ${peek('/live/?card=traffic')}</div>
         <div class="row">Map ${pickList('liveTrafArea', [['metro','Whole metro area (default)'],['close','Closer in']], L.trafficArea || 'metro')}
-          Color ${pickList('liveTrafRoads', [['all','Every main road by speed (default)'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}</div>`
+          Color ${pickList('liveTrafRoads', [['all','Every main road by speed (default)'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}</div>
+        <label class="row" style="cursor:pointer"><input type="checkbox" id="liveTrafClosed" style="width:auto" ${L.trafficClosures ? 'checked' : ''}> List road closures too (most are small streets or overnight work)</label>
+        <div class="row">Move the map to show more to the
+          <button class="btn small" data-traf-move="0,-1">↑ North</button><button class="btn small" data-traf-move="0,1">↓ South</button>
+          <button class="btn small" data-traf-move="-1,0">← West</button><button class="btn small" data-traf-move="1,0">→ East</button>
+          ${L.trafficMoveX || L.trafficMoveY ? '<button class="btn small" data-traf-move="reset">Back to the start</button>' : ''}</div>
+        <div class="traf-prev"><iframe tabindex="-1" src="/live/?card=traffic&framed=1&thumb=1" title="Traffic map preview"></iframe></div>`
       : `<p class="hint">Traffic data comes from TomTom, which needs a free key (no credit card). It takes about two minutes:</p>
         <ol class="hint" style="margin:0;padding-left:20px;line-height:1.6">
           <li>Go to <a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">developer.tomtom.com</a> and create a free account.</li>
@@ -1155,6 +1163,7 @@ function renderLive() {
 $('#liveBody').addEventListener('toggle', e => {
   const id = e.target.dataset && e.target.dataset.sec; if (!id) return;
   e.target.open ? liveOpen.add(id) : liveOpen.delete(id);
+  if (e.target.open) fitThumbs();
   localStorage.setItem('liveOpen', JSON.stringify([...liveOpen]));
 }, true);
 $('#liveDetails').addEventListener('toggle', e => {
@@ -1168,7 +1177,7 @@ $('#liveBody').addEventListener('click', async e => {
     liveTab = tb.dataset.ltab; localStorage.setItem('liveTab', liveTab);
     document.querySelectorAll('[data-ltab]').forEach(b => b.classList.toggle('on', b === tb));
     document.querySelectorAll('.lpane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== liveTab));
-    if (liveTab === 'cards') fitThumbs();
+    fitThumbs();
     return;
   }
   const t = e.target;
@@ -1191,6 +1200,12 @@ $('#liveBody').addEventListener('click', async e => {
     if (L.tickers.length >= 12) return toast('Up to 12 stocks fit on the card.');
     try { const r = await api('POST', '/api/live/ticker', { symbol: sym }); L.tickers.push(r.symbol); return saveLive(`${r.symbol} (${r.name}) added`); }
     catch (err) { return toast(err.message); }
+  }
+  const mv = e.target.closest('[data-traf-move]');
+  if (mv) {
+    if (mv.dataset.trafMove === 'reset') { L.trafficMoveX = 0; L.trafficMoveY = 0; }
+    else { const [dx, dy] = mv.dataset.trafMove.split(',').map(Number); L.trafficMoveX = Math.max(-8, Math.min(8, (L.trafficMoveX || 0) + dx)); L.trafficMoveY = Math.max(-8, Math.min(8, (L.trafficMoveY || 0) + dy)); }
+    return saveLive('Traffic map moved');
   }
   if (t.id === 'liveTrafficSave' || t.id === 'liveTrafficDel') {
     const key = t.id === 'liveTrafficDel' ? '' : $('#liveTrafficKey').value.trim();
@@ -1254,6 +1269,7 @@ $('#liveBody').addEventListener('change', async e => {
     } catch (err) { toast(err.message); }
     return;
   }
+  if (t.id === 'liveTrafClosed') { L.trafficClosures = t.checked; return saveLive(t.checked ? 'Road closures will be listed' : 'Road closures hidden'); }
   const simple = { liveTrafArea: ['trafficArea', v => v, 'Traffic map area changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
     liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
     liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };

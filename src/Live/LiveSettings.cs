@@ -96,6 +96,15 @@ public sealed class LiveSettings
     /// <summary>"all" colors every main road by speed; "slow" colors only the roads slower than normal.</summary>
     public string TrafficRoads { get; set; } = "all";
     public int TrafficZoom => TrafficArea == "close" ? 11 : 10;
+    /// <summary>Map nudges from the control page's arrows, in steps of 5% of the screen: +X shows more to the east, +Y more to the south.</summary>
+    /// <summary>List road closures on the Traffic card (most are small streets and overnight work, so off by default).</summary>
+    public bool TrafficClosures { get; set; }
+    public int TrafficMoveX { get; set; }
+    public int TrafficMoveY { get; set; }
+    /// <summary>Where home sits on the Traffic card (0–1 across and down). By default a third of the way across (the list is on
+    /// the right) and above the middle (the scrolling message covers the bottom).</summary>
+    public double TrafficHomeX => 0.32 - 0.05 * TrafficMoveX;
+    public double TrafficHomeY => 0.37 - 0.05 * TrafficMoveY;
 
     /// <summary>True if the story mentions a blocked word (whole words; "crash" also catches crashes, crashed, crashing).</summary>
     public bool IsBlocked(string title, string summary)

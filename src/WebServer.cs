@@ -693,6 +693,9 @@ public static class WebServer
                 l.NewsSummaries = incoming.NewsSummaries;
                 l.TrafficArea = incoming.TrafficArea == "close" ? "close" : "metro";
                 l.TrafficRoads = incoming.TrafficRoads == "slow" ? "slow" : "all";
+                l.TrafficClosures = incoming.TrafficClosures;
+                l.TrafficMoveX = Math.Clamp(incoming.TrafficMoveX, -8, 8);
+                l.TrafficMoveY = Math.Clamp(incoming.TrafficMoveY, -8, 8);
                 l.NewsBlocked = (incoming.NewsBlocked ?? new()).Select(w => (w ?? "").Trim()).Where(w => w.Length is > 1 and <= 60)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
                 l.RadarOnlyWhenWeather = incoming.RadarOnlyWhenWeather;

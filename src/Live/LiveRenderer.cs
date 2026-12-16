@@ -163,6 +163,8 @@ public sealed class LiveRenderer
         if (r.Day != DateTime.Today.ToString("yyyyMMdd")) return true;
         // New radar pictures come every few minutes; redraw the loop every 10 (sooner if settings changed).
         if (card == "radar") return age > TimeSpan.FromMinutes(10) || (r.DataVersion != _data.Version && age > TimeSpan.FromMinutes(2));
+        // Traffic: only when its own data or the settings change (each drawing loads about 40 map pictures from TomTom).
+        if (card == "traffic") return r.DataVersion != _data.TrafficVersion || age > TimeSpan.FromMinutes(60);
         return r.DataVersion != _data.Version || age > TimeSpan.FromMinutes(5);  // "updated 5 min ago" text
     }
 
@@ -237,7 +239,7 @@ public sealed class LiveRenderer
         try
         {
             var core = _web!.CoreWebView2;
-            int version = _data.Version;
+            int version = card == "traffic" ? _data.TrafficVersion : _data.Version;
             int n = ++_counter;
             int frames = card == "radar" ? RadarFrames : 1;
             var paths = new List<string>();
