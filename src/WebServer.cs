@@ -521,6 +521,7 @@ public static class WebServer
                 settings = s.Live,
                 cards = LiveCards.All.Select(c => new { key = c.Key, title = c.Title, description = c.Description, on = s.Live.IsOn(c.Key) }),
                 leagues = LiveLeagues.All.Select(l => new { path = l.Path, name = l.Name }),
+                newsSources = NationalNews.All.Select(n => new { key = n.Key, name = n.Name, kind = n.Kind }),
                 showingNow = displays.Live?.ActiveCards(s),
                 problem = displays.Live?.Problem,
             };
@@ -554,6 +555,7 @@ public static class WebServer
                 l.TickerEverywhere = incoming.TickerEverywhere;
                 l.AlertTakeover = incoming.AlertTakeover;
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
+                l.NationalSources = (incoming.NationalSources ?? new()).Where(k => NationalNews.All.Any(n => n.Key == k)).Distinct().ToList();
                 l.Tickers = (incoming.Tickers ?? new()).Select(t => (t ?? "").Trim().ToUpperInvariant())
                     .Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[A-Z0-9.^=\-]{1,12}$")).Distinct().Take(12).ToList();
                 l.Icons = incoming.Icons is "meteocons" or "fluent" or "flat" ? incoming.Icons : "emoji";

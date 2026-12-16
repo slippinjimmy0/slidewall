@@ -910,8 +910,15 @@ function renderLive() {
     </div>
 
     <div class="live-group">
+      <h4>National news</h4>
+      <p class="hint">Tick the sources to mix on the National news card. They take turns, newest first, so every ticked source gets on the card. The card fits about 6 headlines, so 3 to 6 sources work best.</p>
+      <div class="live-cards">${live.newsSources.map(n => `<label><input type="checkbox" data-news-src="${n.key}" ${L.nationalSources.includes(n.key) ? 'checked' : ''}>
+        <span>${esc(n.name)}<small>${esc(n.kind)}</small></span></label>`).join('')}</div>
+    </div>
+
+    <div class="live-group">
       <h4>Local news</h4>
-      <p class="hint">National headlines come from NPR. For local headlines, add a news site's RSS feed address (most local TV and newspaper sites have one).</p>
+      <p class="hint">For local headlines, add a news site's RSS feed address (most local TV and newspaper sites have one).</p>
       <div class="chips">${L.localNews.map((f, i) => `<span class="chip" title="${esc(f.url)}">${esc(f.name)}<button title="Remove" data-live-del="localNews" data-i="${i}">×</button></span>`).join('')}</div>
       <div class="row"><input id="liveFeedName" placeholder="Name (e.g. Channel 5)" style="width:170px"><input type="url" id="liveFeedUrl" placeholder="Feed address (https://…)" style="flex:1;min-width:220px">
         <button class="btn small" id="liveFeedAdd">Add</button></div>
@@ -1011,6 +1018,11 @@ $('#liveBody').addEventListener('click', async e => {
 $('#liveBody').addEventListener('change', async e => {
   const t = e.target;
   const L = live?.settings; if (!L) return;
+  if (t.dataset.newsSrc) {
+    const k = t.dataset.newsSrc;
+    L.nationalSources = t.checked ? [...new Set([...L.nationalSources, k])] : L.nationalSources.filter(x => x !== k);
+    return saveLive(L.nationalSources.length ? 'News sources saved' : 'No national sources ticked, so the National news card is skipped');
+  }
   if (t.dataset.liveCard) { L.cards[t.dataset.liveCard] = t.checked; return saveLive(); }
   if (t.id === 'liveSecs') { L.secondsPerCard = Math.max(5, Math.min(300, Number(t.value) || 12)); return saveLive(); }
   if (t.id === 'liveBuiltIn') { L.builtInQuotes = t.checked; return saveLive(); }

@@ -19,7 +19,6 @@ namespace SlideWall;
 /// </summary>
 public sealed class LiveData
 {
-    const string NationalFeed = "https://feeds.npr.org/1001/rss.xml";
     static readonly HttpClient Http = MakeClient();
 
     readonly Store _store;
@@ -97,7 +96,7 @@ public sealed class LiveData
             if (wantWeather && now - _weatherAt > TimeSpan.FromMinutes(10)) await Try("weather", async () => { await FetchWeather(loc); _weatherAt = now; });
         }
 
-        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url));
+        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url).Concat(live.NationalSources));
         if (feeds != _feedsKey) { _feedsKey = feeds; _newsAt = default; }
         if ((live.IsOn("news") || live.IsOn("localnews")) && now - _newsAt > TimeSpan.FromMinutes(15))
         {
@@ -401,31 +400,56 @@ public sealed class LiveData
     async Task FetchNews()
     {
         var s = _store.Snapshot().Live;
-        if (s.IsOn("news"))
+        var national = NationalNews.All.Where(n => s.NationalSources.Contains(n.Key)).Select(n => (n.Url, n.Name)).ToList();
+        if (s.IsOn("news") && national.Count > 0)
         {
-            var items = await ReadFeed(NationalFeed, "NPR");
-            if (items.Count > 0) { lock (_gate) _news = items; Changed(); }
+            var mixed = await ReadMany(national);
+            if (mixed.Count > 0) { lock (_gate) _news = mixed; Changed(); }
         }
+        else lock (_gate) _news = new();
         if (s.IsOn("localnews") && s.LocalNews.Count > 0)
         {
-            var all = new List<Headline>();
-            foreach (var f in s.LocalNews)
-            {
-                try { all.AddRange(await ReadFeed(f.Url, f.Name)); }
-                catch (Exception ex) { Log.Info($"WARN Live info: couldn't read the news feed {f.Url} ({ex.Message})"); }
-            }
-            // Mix the sources, newest first, and skip the same story from two sites.
-            var mixed = all.OrderByDescending(h => h.Published ?? DateTimeOffset.MinValue)
-                .GroupBy(h => Regex.Replace(h.Title.ToLowerInvariant(), "[^a-z0-9]", "")).Select(g => g.First()).Take(12).ToList();
+            var mixed = await ReadMany(s.LocalNews.Select(f => (f.Url, f.Name)).ToList());
             if (mixed.Count > 0) { lock (_gate) _localNews = mixed; Changed(); }
         }
         else lock (_gate) _localNews = new();
     }
 
+    /// <summary>Reads several feeds and mixes them: newest first, no one source taking over, the same story only once.</summary>
+    static async Task<List<Headline>> ReadMany(List<(string Url, string Name)> feeds)
+    {
+        var tasks = feeds.Select(async f =>
+        {
+            try { return await ReadFeed(f.Url, f.Name); }
+            catch (Exception ex) { Log.Info($"WARN Live info: couldn't read the news feed {f.Url} ({ex.Message})"); return new List<Headline>(); }
+        }).ToList();
+        var lists = (await Task.WhenAll(tasks)).Where(l => l.Count > 0).ToList();
+        if (lists.Count == 0) return new();
+        // Take turns: each source's newest headline, then each one's second, and so on, so every
+        // source shows up on the card (it fits about 6). The same story from two sources shows once.
+        var queues = lists.Select(l => new Queue<Headline>(l.OrderByDescending(h => h.Published ?? DateTimeOffset.MinValue)))
+            .OrderByDescending(q => q.Peek().Published ?? DateTimeOffset.MinValue).ToList();
+        var seen = new HashSet<string>();
+        var mixed = new List<Headline>();
+        while (mixed.Count < 12 && queues.Any(q => q.Count > 0))
+            foreach (var q in queues)
+            {
+                while (q.Count > 0)
+                {
+                    var h = q.Dequeue();
+                    if (seen.Add(Regex.Replace(h.Title.ToLowerInvariant(), "[^a-z0-9]", ""))) { mixed.Add(h); break; }
+                }
+                if (mixed.Count >= 12) break;
+            }
+        return mixed;
+    }
+
     static async Task<List<Headline>> ReadFeed(string url, string source)
     {
-        var xml = await Http.GetStringAsync(url);
-        var doc = XDocument.Parse(xml);
+        // Read the raw bytes so the feed's own encoding declaration is honored.
+        var bytes = await Http.GetByteArrayAsync(url);
+        using var ms = new System.IO.MemoryStream(bytes);
+        var doc = XDocument.Load(ms);
         XNamespace atom = "http://www.w3.org/2005/Atom";
         var list = new List<Headline>();
         foreach (var item in doc.Descendants("item"))

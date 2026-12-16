@@ -24,7 +24,7 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 
 - clock and date, current weather with the next few hours (plus sunrise, sunset and the moon), 7-day forecast, and active weather alerts
 - an animated radar loop of the last hour around your zip code
-- national headlines (NPR) and local headlines from any news sites' RSS feeds you add
+- national headlines from the sources you tick (NPR by default; also ABC, CBS, NBC, Fox, PBS, New York Times, Washington Post, Newsweek, BBC, The Hill, Axios, CNBC, Wall Street Journal and Bloomberg), and local headlines from any news sites' RSS feeds you add
 - scores and upcoming games for the teams you pick (NFL, NBA, MLB, NHL, WNBA, MLS and college). While one of them is playing, the score comes around every other card.
 - the markets: S&P 500, Dow and Nasdaq for the day with a small chart, and a list of stocks you pick (it starts with a few big names; add or remove them on the page)
 - a quote of the day (built-in list, your own, or both)

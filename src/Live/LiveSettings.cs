@@ -59,6 +59,8 @@ public sealed class LiveSettings
     public bool WeatherBackgrounds { get; set; } = true;
     /// <summary>Weather icon set: emoji (Windows' own), meteocons, fluent (3D) or flat.</summary>
     public string Icons { get; set; } = "emoji";
+    /// <summary>Which national news sources to mix on the National news card (keys from NationalNews.All).</summary>
+    public List<string> NationalSources { get; set; } = new() { "npr" };
     /// <summary>Stock symbols for the Stocks card, in order.</summary>
     public List<string> Tickers { get; set; } = new() { "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "JPM" };
 
@@ -100,6 +102,32 @@ public sealed class Celebration
     public int? Year { get; set; }
 }
 
+public sealed record NewsSource(string Key, string Name, string Url, string Kind);
+
+/// <summary>National news feeds that can be ticked on the control page (all free RSS, checked working Dec 2026).</summary>
+public static class NationalNews
+{
+    public static readonly NewsSource[] All =
+    {
+        new("npr", "NPR", "https://feeds.npr.org/1001/rss.xml", "General news"),
+        new("abc", "ABC News", "https://abcnews.go.com/abcnews/topstories", "General news"),
+        new("cbs", "CBS News", "https://www.cbsnews.com/latest/rss/main", "General news"),
+        new("nbc", "NBC News", "https://feeds.nbcnews.com/nbcnews/public/news", "General news"),
+        new("fox", "Fox News", "https://moxie.foxnews.com/google-publisher/latest.xml", "General news"),
+        new("pbs", "PBS NewsHour", "https://www.pbs.org/newshour/feeds/rss/headlines", "General news"),
+        new("nyt", "New York Times", "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml", "General news"),
+        new("wapo", "Washington Post", "https://feeds.washingtonpost.com/rss/national", "General news"),
+        new("newsweek", "Newsweek", "https://www.newsweek.com/rss", "General news"),
+        new("bbc", "BBC (US news)", "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml", "General news"),
+        new("bbcworld", "BBC (world news)", "https://feeds.bbci.co.uk/news/world/rss.xml", "World news"),
+        new("hill", "The Hill", "https://thehill.com/news/feed/", "Politics"),
+        new("axios", "Axios", "https://api.axios.com/feed/", "Politics and business"),
+        new("cnbc", "CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html", "Business"),
+        new("wsj", "Wall Street Journal", "https://feeds.content.dowjones.io/public/rss/RSSUSnews", "Business and US news"),
+        new("bloomberg", "Bloomberg", "https://feeds.bloomberg.com/markets/news.rss", "Markets"),
+    };
+}
+
 public sealed record LiveCard(string Key, string Title, string Description, bool OnByDefault);
 
 public static class LiveCards
@@ -112,7 +140,7 @@ public static class LiveCards
         new("forecast", "7-day forecast", "The week ahead", true),
         new("radar", "Radar", "Animated rain and storm radar for the last hour around you", true),
         new("alerts", "Weather alerts", "Watches and warnings for your area (only shows when there are any)", true),
-        new("news", "National news", "Top headlines from NPR", true),
+        new("news", "National news", "Top headlines from the national sources you tick below", true),
         new("localnews", "Local news", "Headlines from the local news sites you add below", true),
         new("scores", "Scores", "Recent and live scores for your teams", true),
         new("schedule", "Coming up", "Your teams' next games", true),
