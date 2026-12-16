@@ -372,7 +372,7 @@ public sealed class LiveData
     /// <summary>The Traffic card's map uses 512-pixel tiles at zoom 10 (about 76 meters a pixel: a whole metro area on a
     /// 1920×1080 card) or 11 (closer in), set on the control page. Keep in step with live.html.</summary>
     public const double TrafficHomeX = 0.32;
-    public const double TrafficHomeY = 0.47;   // a little above the middle: the scrolling message covers the bottom   // home sits a third of the way across; the list is on the right
+    public const double TrafficHomeY = 0.37;   // above the middle: shows more to the south (Norman from Oklahoma City), and the message covers the bottom   // home sits a third of the way across; the list is on the right
 
     /// <summary>The visible map area (west, south, east, north) of the Traffic card: the left part, beside the list.</summary>
     public static (double W, double S, double E, double N) TrafficBox(double lat, double lon, int zoom)
@@ -445,8 +445,10 @@ public sealed class LiveData
                        - (icon == 8 && road == "" && delay < 120 ? 900 : 0);
             list.Add(new TrafficItem { Kind = kind, Icon = icon, Severity = mag, DelayMinutes = (int)Math.Round(delay / 60.0), Road = road, Description = desc, From = from, To = to, Lat = plat, Lon = plon, Rank = rank });
         }
-        // The same crash can be reported on both sides of a road; keep one.
-        return list.OrderByDescending(t => t.Rank).GroupBy(t => (t.Kind, t.Road, t.From, t.To)).Select(g => g.First()).Take(6).ToList();
+        // The same crash or closure is often reported once for each direction (A to B, then B to A); keep one.
+        return list.OrderByDescending(t => t.Rank)
+            .GroupBy(t => (t.Kind, t.Road, string.CompareOrdinal(t.From, t.To) <= 0 ? t.From + "|" + t.To : t.To + "|" + t.From))
+            .Select(g => g.First()).Take(6).ToList();
     }
 
     async Task<JsonDocument> GetJson(string url)

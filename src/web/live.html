@@ -670,7 +670,7 @@ const cards = {
   // incidents numbered on the map and listed beside it. ?sample=1 shows made-up incidents on the plain map.
   traffic() {
     const sample = params.has('sample') && data.lat != null;
-    const T = data.traffic || (sample ? { zoom: data.trafficZoom || 10, homeX: .32, homeY: .47, items: SAMPLE_TRAFFIC() } : null);
+    const T = data.traffic || (sample ? { zoom: data.trafficZoom || 10, homeX: .32, homeY: .37, items: SAMPLE_TRAFFIC() } : null);
     if (!T || data.lat == null) return null;
     const R = 6378137, world = 512 * 2 ** T.zoom, W = 1920, H = 1080;
     const gx = lon => (lon + 180) / 360 * world;
