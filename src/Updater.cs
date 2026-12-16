@@ -34,8 +34,11 @@ public sealed class Updater
     readonly string _workDir;
     readonly SemaphoreSlim _gate = new(1, 1);
 
-    public static Version Current { get; } = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
-    public static string CurrentText => Current.ToString(3);
+    /// <summary>This program's version, including a test version's "-beta.N" (from the informational version the build stamps).</summary>
+    public static SemVer Current { get; } =
+        SemVer.TryParse(Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion, out var v) ? v
+        : SemVer.From(Assembly.GetExecutingAssembly().GetName().Version);
+    public static string CurrentText => Current.ToString();
     public bool Busy => _gate.CurrentCount == 0;
 
     public Updater(Store store, Converter converter, string? repo, Action restart)
@@ -96,17 +99,29 @@ public sealed class Updater
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"SlideWall/{CurrentText}");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-        using var resp = await http.GetAsync($"https://api.github.com/repos/{_repo}/releases/latest");
-        if (resp.StatusCode == HttpStatusCode.NotFound) return $"Up to date (version {CurrentText}). No releases published yet.";
+        // Regular versions only, unless this PC gets test versions too. Test versions are GitHub "pre-releases".
+        bool beta = _store.Snapshot().TestVersions;
+        using var resp = await http.GetAsync($"https://api.github.com/repos/{_repo}/releases?per_page=50");
+        if (resp.StatusCode == HttpStatusCode.NotFound)   // the repository is gone or private: say so, don't look up to date
+            return $"Couldn't check for updates: the download page wasn't found (github.com/{_repo}).";
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
-        var root = doc.RootElement;
+        var newest = doc.RootElement.EnumerateArray()
+            .Where(r => !(r.TryGetProperty("draft", out var d) && d.GetBoolean()))
+            .Where(r => beta || !(r.TryGetProperty("prerelease", out var p) && p.GetBoolean()))
+            .Select(r => (Release: r, Ok: SemVer.TryParse(r.GetProperty("tag_name").GetString(), out var v), V: v))
+            .Where(x => x.Ok && (beta || !x.V.IsBeta))
+            .OrderByDescending(x => x.V).FirstOrDefault();
+        if (!newest.Ok) return $"Up to date (version {CurrentText}). No releases published yet.";
+        var root = newest.Release;
+        var latest = newest.V;
+        string versionText = latest.ToString();
 
-        string tag = root.GetProperty("tag_name").GetString() ?? "";
-        string versionText = tag.TrimStart('v', 'V');
-        if (!Version.TryParse(versionText, out var latest)) return $"Couldn't read the latest release number ('{tag}').";
-        if (Normalize(latest) <= Normalize(Current)) return $"Up to date (version {CurrentText}).";
-        if (Version.TryParse(_store.Snapshot().SkipVersion, out var skip) && Normalize(latest) <= Normalize(skip))
+        // A test version and this PC is back on regular versions: go back to the newest regular one, even though it's older.
+        bool leavingBeta = !beta && Current.IsBeta && latest != Current;
+        if (latest.CompareTo(Current) <= 0 && !leavingBeta)
+            return $"Up to date (version {CurrentText}{(Current.IsBeta ? ", a test version" : "")}).";
+        if (!leavingBeta && SemVer.TryParse(_store.Snapshot().SkipVersion, out var skip) && latest.CompareTo(skip) <= 0)
             return $"Staying on version {CurrentText}: version {versionText} was undone on this PC. The next newer version will install as usual.";
 
         string assetName = $"SlideWall-app-{versionText}.zip";
@@ -166,7 +181,8 @@ public sealed class Updater
         File.Move(currentExe, previous);   // allowed while running
         File.Move(staged, currentExe);
 
-        string msg = $"Updated from {CurrentText} to {versionText}. Restarting.";
+        string msg = leavingBeta ? $"Went from test version {CurrentText} back to the regular version {versionText}. Restarting."
+                                 : $"Updated from {CurrentText} to {versionText}. Restarting.";
         Log.Info(msg);
         _store.Update(s => { s.LastUpdateCheckUtc = DateTime.UtcNow; s.LastUpdateResult = $"Updated to version {versionText}."; });
         _ = Task.Delay(1500).ContinueWith(_ => _restart());
@@ -183,25 +199,25 @@ public sealed class Updater
     {
         var s = _store.Snapshot();
         string? lastText = s.LastRunVersion ?? PreviousVersionText;   // the first version with this: the one kept from before the update
-        if (!Version.TryParse(lastText, out var last) || Normalize(last) == Normalize(Current))
+        if (!SemVer.TryParse(lastText, out var last) || last == Current)
         {
             if (s.LastRunVersion != CurrentText) _store.Update(x => x.LastRunVersion = CurrentText);
             return;
         }
-        if (Normalize(last) > Normalize(Current))
+        if (last.CompareTo(Current) > 0)
         {
             _store.Update(x => { x.LastRunVersion = CurrentText; x.WhatsNew = null; });
             return;
         }
         // Not closed since an earlier update: keep listing from where that one started.
-        string from = s.WhatsNew != null && Version.TryParse(s.WhatsNew.From, out var f) && Normalize(f) < Normalize(last) ? s.WhatsNew.From : lastText!;
+        string from = s.WhatsNew != null && SemVer.TryParse(s.WhatsNew.From, out var f) && f.CompareTo(last) < 0 ? s.WhatsNew.From : last.ToString();
         _ = Task.Run(async () =>
         {
             List<ReleaseNote>? notes = null;
             for (int attempt = 0; attempt < 12 && notes == null; attempt++)   // the network may not be up yet right after a restart
             {
                 if (attempt > 0) await Task.Delay(TimeSpan.FromMinutes(5));
-                try { notes = await ReleaseNotesAsync(Version.Parse(from)); }
+                try { notes = await ReleaseNotesAsync(SemVer.Parse(from)); }
                 catch (Exception ex) { Log.Info($"Couldn't fetch what's new in {CurrentText} yet: {ex.Message}"); }
             }
             _store.Update(x =>
@@ -214,7 +230,7 @@ public sealed class Updater
     }
 
     /// <summary>Notes of the releases after <paramref name="from"/> up to this version, newest first.</summary>
-    async Task<List<ReleaseNote>> ReleaseNotesAsync(Version from)
+    async Task<List<ReleaseNote>> ReleaseNotesAsync(SemVer from)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"SlideWall/{CurrentText}");
@@ -230,17 +246,17 @@ public sealed class Updater
             {
                 count++;
                 if (r.TryGetProperty("draft", out var dr) && dr.GetBoolean()) continue;
-                string vt = (r.GetProperty("tag_name").GetString() ?? "").TrimStart('v', 'V');
-                if (!Version.TryParse(vt, out var v) || Normalize(v) <= Normalize(from) || Normalize(v) > Normalize(Current)) continue;
+                if (!SemVer.TryParse(r.GetProperty("tag_name").GetString(), out var v) || v.CompareTo(from) <= 0 || v.CompareTo(Current) > 0) continue;
+                if (v.IsBeta && !Current.IsBeta) continue;   // on regular versions, the test versions' notes are covered by the regular one's
                 string body = r.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
                 body = string.Join("\n", body.Replace("\r", "").Split('\n')
                     .Where(l => !l.TrimStart().StartsWith("**Full Changelog**", StringComparison.OrdinalIgnoreCase))).Trim();
                 DateTime? date = r.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String && p.TryGetDateTime(out var pd) ? pd : null;
-                list.Add(new ReleaseNote { Version = Normalize(v).ToString(3), Date = date, Body = body });
+                list.Add(new ReleaseNote { Version = v.ToString(), Date = date, Body = body });
             }
             if (count < 50) break;
         }
-        return list.OrderByDescending(n => Version.Parse(n.Version)).ToList();
+        return list.OrderByDescending(n => SemVer.Parse(n.Version)).ToList();
     }
 
     /// <summary>The version kept from before the last update, if any.</summary>
@@ -253,7 +269,7 @@ public sealed class Updater
                 string prev = CurrentExe + ".previous";
                 if (!File.Exists(prev)) return null;
                 var info = FileVersionInfo.GetVersionInfo(prev);
-                return Version.TryParse(info.FileVersion, out var v) ? Normalize(v).ToString(3) : null;
+                return SemVer.TryParse(info.ProductVersion, out var v) || SemVer.TryParse(info.FileVersion, out v) ? v.ToString() : null;
             }
             catch { return null; }
         }
@@ -309,5 +325,40 @@ public sealed class Updater
         catch (Exception ex) { Log.Error("Couldn't tidy the updates folder", ex); }
     }
 
-    static Version Normalize(Version v) => new(v.Major, Math.Max(v.Minor, 0), Math.Max(v.Build, 0));
+}
+
+/// <summary>
+/// A version number like 1.0.34, or a test version like 1.1.0-beta.2 (which comes before 1.1.0 and after 1.0.x).
+/// Anything after a "+" (the build's commit id) is ignored.
+/// </summary>
+public readonly record struct SemVer(int Major, int Minor, int Patch, int? Beta) : IComparable<SemVer>
+{
+    static readonly System.Text.RegularExpressions.Regex Rx =
+        new(@"^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:\.\d+)?(?:-[A-Za-z]+\.?(\d+))?(?:\+.*)?$");
+
+    public bool IsBeta => Beta != null;
+
+    public static bool TryParse(string? s, out SemVer v)
+    {
+        v = default;
+        var m = Rx.Match((s ?? "").Trim());
+        if (!m.Success) return false;
+        v = new SemVer(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value),
+            m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0, m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : null);
+        return true;
+    }
+
+    public static SemVer Parse(string s) => TryParse(s, out var v) ? v : throw new FormatException($"Not a version: {s}");
+    public static SemVer From(Version? v) => v == null ? default : new(v.Major, Math.Max(v.Minor, 0), Math.Max(v.Build, 0), null);
+
+    public int CompareTo(SemVer o)
+    {
+        int c = Major.CompareTo(o.Major);
+        if (c == 0) c = Minor.CompareTo(o.Minor);
+        if (c == 0) c = Patch.CompareTo(o.Patch);
+        if (c == 0) c = (Beta ?? int.MaxValue).CompareTo(o.Beta ?? int.MaxValue);   // 1.1.0-beta.N comes before 1.1.0
+        return c;
+    }
+
+    public override string ToString() => $"{Major}.{Minor}.{Patch}" + (Beta is int b ? $"-beta.{b}" : "");
 }

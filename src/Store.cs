@@ -26,6 +26,8 @@ public sealed class Deck
     /// <summary>queued | converting | ready | error</summary>
     public string Status { get; set; } = "queued";
     public string? Error { get; set; }
+    /// <summary>Settings this version doesn't know (saved by a newer or test version), kept so switching back and forth loses nothing.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 public sealed class WhatsNew
@@ -64,6 +66,8 @@ public sealed class AppState
     public string CookieSecret { get; set; } = "";
     /// <summary>Install new versions from GitHub overnight (around 3 AM).</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>Also install test versions (GitHub pre-releases). Turning it off goes back to the newest regular version.</summary>
+    public bool TestVersions { get; set; }
     public DateTime? LastUpdateCheckUtc { get; set; }
     public string? LastUpdateResult { get; set; }
     /// <summary>Set after "go back to the last version": don't reinstall this version (or older) automatically.</summary>
@@ -74,6 +78,9 @@ public sealed class AppState
     public WhatsNew? WhatsNew { get; set; }
     /// <summary>Settings for the "Live info" screen (weather, news, scores...).</summary>
     public LiveSettings Live { get; set; } = new();
+
+    /// <summary>Settings this version doesn't know (saved by a newer or test version), kept so switching back and forth loses nothing.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 
     public bool IsPaused(DateTime utcNow) => Paused && (ResumeAtUtc == null || utcNow < ResumeAtUtc);
 }

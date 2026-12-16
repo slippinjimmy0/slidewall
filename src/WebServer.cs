@@ -210,6 +210,7 @@ public static class WebServer
                 computer = Environment.MachineName,
                 version = Updater.CurrentText,
                 autoUpdate = s.AutoUpdate,
+                testVersions = s.TestVersions,
                 updateChecking = updater.Busy,
                 lastUpdateCheck = s.LastUpdateCheckUtc,
                 lastUpdateResult = s.LastUpdateResult,
@@ -552,6 +553,8 @@ public static class WebServer
                     s.DefaultPauseMinutes = Math.Clamp(mins, 5, 24 * 60);
                 if (body.TryGetProperty("autoUpdate", out var au) && (au.ValueKind == JsonValueKind.True || au.ValueKind == JsonValueKind.False))
                     s.AutoUpdate = au.GetBoolean();
+                if (body.TryGetProperty("testVersions", out var tv) && (tv.ValueKind == JsonValueKind.True || tv.ValueKind == JsonValueKind.False))
+                    s.TestVersions = tv.GetBoolean();
             });
             return Results.Ok(new { ok = true });
         });

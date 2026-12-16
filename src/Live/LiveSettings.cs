@@ -76,6 +76,8 @@ public sealed class LiveSettings
     /// <summary>The kinds in the list when the settings were last loaded, so a kind added later that's left out by
     /// default is left out on screens set up before it existed too. Missing in older settings files.</summary>
     public List<string>? NewsKindsSeen { get; set; }
+    /// <summary>Settings this version doesn't know (saved by a newer or test version), kept so switching back and forth loses nothing.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
 
     /// <summary>Leaves out new kinds of soft story that are left out by default (run when the settings load).</summary>
     public void AddNewNewsKinds()

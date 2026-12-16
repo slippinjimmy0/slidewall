@@ -137,6 +137,8 @@ SlideWall updates itself from this repository's GitHub releases. Every night aro
 
 After an update, a **What's new** box at the top of the control page lists the notes of every release since the version that ran before (taken from the GitHub releases, so write the release notes for the people using it). It stays until someone closes it with the X. A control page left open reloads itself when the version changes.
 
+**Test versions.** New features are built on the `beta` branch and published as GitHub pre-releases (tags like `v1.1.0-beta.1`). Display PCs ignore them unless **Versions** in Settings is set to **Test versions**; switching back to **Regular versions** installs the newest regular version right away, even though it's older. Settings a test version adds are kept by the regular version, so switching back and forth loses nothing.
+
 If an update causes trouble, **Go back to version X** in Settings swaps the previous version back in and restarts. The version that was undone isn't reinstalled automatically; the next newer release is.
 
 To publish a new version: push a tag such as `v1.2.0`. The release workflow builds `SlideWall-<version>.zip` (full install package) and `SlideWall-app-<version>.zip` (what the updater downloads) and attaches them to a GitHub release.

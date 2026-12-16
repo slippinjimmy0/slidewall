@@ -386,6 +386,15 @@
           <button class="btn hidden" id="rollbackBtn"></button>
         </div>
         <div class="row">
+          <label style="display:flex;align-items:center;gap:8px">Versions:
+            <select id="testVersions" style="width:auto">
+              <option value="">Regular versions</option>
+              <option value="1">Test versions (try new features early)</option>
+            </select>
+          </label>
+          <span class="hint">Test versions have new features that are still being worked on. Switch back any time; slideshows and settings are kept.</span>
+        </div>
+        <div class="row">
           <a class="btn" href="/api/backup" download>Download a backup</a>
           <button class="btn" id="restoreBtn">Restore from a backup…</button>
           <input type="file" id="restoreFile" accept=".zip" class="hidden">
@@ -648,7 +657,8 @@ function render() {
   $('#helpMins').textContent = prettyMins(s.defaultPauseMinutes);
   if (!busy($('#defaultPause').parentElement)) $('#defaultPause').value = String(s.defaultPauseMinutes);
   renderWhatsNew(s.whatsNew);
-  $('#verNow').textContent = s.version;
+  $('#verNow').textContent = s.version + (/-/.test(s.version) ? ' (test version)' : '');
+  if (!busy($('#testVersions').parentElement)) $('#testVersions').value = s.testVersions ? '1' : '';
   $('#footVer').textContent = s.version;
   if (!busy($('#autoUpdate').parentElement)) $('#autoUpdate').checked = s.autoUpdate;
   $('#updResult').textContent = s.updateChecking ? 'Checking for updates…'
@@ -940,6 +950,24 @@ $('#pwForm').addEventListener('submit', async e => {
 $('#autoUpdate').addEventListener('change', async e => {
   try { await api('PUT', '/api/settings', { autoUpdate: e.target.checked }); toast('Saved'); e.target.blur(); refresh(); }
   catch (err) { toast(err.message); }
+});
+$('#testVersions').addEventListener('change', async e => {
+  const on = e.target.value === '1';
+  const choice = await ask(on ? {
+    title: 'Switch to test versions?',
+    text: "Test versions have new features that are still being worked on, so something may not be quite right yet. If there's a test version out, it installs now (the screens go blank for a few seconds). You can switch back to the regular version any time, and your slideshows and settings are kept.",
+    buttons: [{ label: 'Switch to test versions', value: true, primary: true }, { label: 'Cancel', value: null }],
+  } : {
+    title: 'Go back to the regular version?',
+    text: 'If this PC is on a test version, the newest regular version installs now (the screens go blank for a few seconds). Slideshows and settings are kept.',
+    buttons: [{ label: 'Go back to the regular version', value: true, primary: true }, { label: 'Cancel', value: null }],
+  });
+  if (!choice) { e.target.value = on ? '' : '1'; return; }
+  e.target.blur();
+  try {
+    await api('PUT', '/api/settings', { testVersions: on });
+    const r = await api('POST', '/api/update/check'); toast(r.message); refresh();
+  } catch (err) { toast(err.message); }
 });
 $('#updateBtn').addEventListener('click', async e => {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Checking…';
