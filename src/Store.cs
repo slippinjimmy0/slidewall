@@ -88,6 +88,7 @@ public sealed class Store
         AppState? state = TryRead(path) ?? TryRead(path + ".bak");
         if (state == null && File.Exists(path)) Log.Error("state.json could not be read; starting with empty settings");
         state ??= new AppState();
+        state.Live.AddNewNewsKinds();
         var store = new Store(dataDir, state);
         if (string.IsNullOrEmpty(state.CookieSecret))
             store.Update(s => s.CookieSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));

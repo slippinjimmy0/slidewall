@@ -73,6 +73,18 @@ public sealed class LiveSettings
     public string LocalNewsFocus { get; set; } = "first";
     /// <summary>Kinds of soft story left off both news cards (keys from StoryKinds.All: shopping, howto, entertainment...).</summary>
     public List<string> NewsSkip { get; set; } = StoryKinds.All.Where(k => k.SkipByDefault).Select(k => k.Key).ToList();
+    /// <summary>The kinds in the list when the settings were last loaded, so a kind added later that's left out by
+    /// default is left out on screens set up before it existed too. Missing in older settings files.</summary>
+    public List<string>? NewsKindsSeen { get; set; }
+
+    /// <summary>Leaves out new kinds of soft story that are left out by default (run when the settings load).</summary>
+    public void AddNewNewsKinds()
+    {
+        var seen = NewsKindsSeen ?? new() { "shopping", "howto", "entertainment", "lifestyle", "opinion", "sports" };   // the first list (1.0.31)
+        foreach (var k in StoryKinds.All)
+            if (k.SkipByDefault && !seen.Contains(k.Key) && !NewsSkip.Contains(k.Key)) NewsSkip.Add(k.Key);
+        NewsKindsSeen = StoryKinds.All.Select(k => k.Key).ToList();
+    }
 
     public bool BuiltInQuotes { get; set; } = true;
     /// <summary>One per line: "Quote — Author" (the author part is optional).</summary>
