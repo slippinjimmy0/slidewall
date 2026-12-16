@@ -34,13 +34,13 @@ public static class Themes
     public static readonly Palette[] All =
     {
         // Light
-        new("light",    "Light",          true,  "#e9eef5", "#ffffff", "#14213d", "#5b6b82", "#33435c", "#c2410c", "#ffffff"),
+        new("light",    "Light",          true,  "#e9eef5", "#ffffff", "#14213d", "#5b6b82", "#33435c", "#ff671b", "#ffffff"),
         new("sand",     "Sand",           true,  "#f1eadd", "#fffaf1", "#2b2118", "#75644f", "#4a3b2c", "#b45309", "#fffaf1"),
         new("sky",      "Sky",            true,  "#dfeefa", "#ffffff", "#0f2742", "#52708f", "#24405f", "#0369a1", "#ffffff"),
         new("mint",     "Mint",           true,  "#e2f2ea", "#ffffff", "#10291f", "#4f6f62", "#23463a", "#047857", "#ffffff"),
         // Dark
         new("navy",     "Navy",           false, "#0b1a33", "#13294f", "#f4f7fb", "#a9b8cf", "#d5deeb", "#f5a524", "#0c1628"),
-        new("charcoal", "Charcoal",       false, "#111317", "#262a31", "#f4f7fb", "#a3aab5", "#d6dae0", "#f5a524", "#111317"),
+        new("charcoal", "Charcoal",       false, "#111317", "#262a31", "#f4f7fb", "#a3aab5", "#d6dae0", "#ff671b", "#111317"),
         new("midnight", "Midnight black", false, "#000000", "#141414", "#f5f5f5", "#a1a1aa", "#d4d4d8", "#38bdf8", "#000000"),
         new("slate",    "Slate teal",     false, "#0e1b1f", "#1f3b41", "#f2f7f7", "#9fb8bb", "#d3e3e4", "#2dd4bf", "#0e1b1f"),
         new("ocean",    "Ocean",          false, "#031c2b", "#0a3a55", "#f2f8fb", "#9cc1d3", "#d2e7f0", "#ffb547", "#031c2b"),

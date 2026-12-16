@@ -228,7 +228,7 @@
   /* traffic: road map with live speeds on the left, the list of incidents on the right */
   .traffic { padding: 0; overflow: hidden; background: var(--bg1); }
   .traffic .tiles { position: absolute; inset: 0; }
-  .traffic .tiles img { position: absolute; width: 26.667vw; height: 47.407vh; }
+  .traffic .tiles img { position: absolute; }
   .traffic .tiles img.base { filter: saturate(.55); }
   [data-tone=light] .traffic .tiles img.base { filter: saturate(.5) brightness(1.02); }
   .traffic .tiles img.flow { opacity: .95; }
@@ -240,17 +240,21 @@
     font-size: 1.25vw; font-weight: 800; color: #fff; background: #d97706; border: .22vw solid #fff; box-shadow: 0 .3vh 1vh rgba(0,0,0,.45); }
   .traffic .tpin.s3, .traffic .tlist .n.s3 { background: #dc2626; }
   .traffic .tpin.closed, .traffic .tlist .n.closed { background: #7f1d1d; }
-  .traffic .panel { position: absolute; top: 15vh; right: 3vw; bottom: 11vh; width: 33vw; padding: 2.4vh 1.6vw; border-radius: 1vw;
+  .traffic .panel { position: absolute; top: 15vh; right: 3vw; max-height: 74vh; width: 28vw; padding: 2.2vh 1.5vw; border-radius: 1vw;
     background: color-mix(in srgb, var(--bg1) 90%, transparent); border: 1px solid var(--line); box-shadow: 0 1vh 4vh rgba(0,0,0,.3);
     display: flex; flex-direction: column; gap: 1.5vh; overflow: hidden; }
+  .traffic .panel.left { right: auto; left: 3vw; }
+  .traffic .panel.small { width: 23vw; } .traffic .panel.small .tlist { zoom: .84; }
+  .traffic .panel.large { width: 34vw; } .traffic .panel.large .tlist { zoom: 1.14; }
   .traffic .tlist { display: flex; flex-direction: column; gap: 1.7vh; }
+  .traffic .key.right { left: auto; right: 4.2vw; }
   .traffic .tlist .it { display: grid; grid-template-columns: 2.3vw 1fr auto; gap: .2vh 1vw; align-items: start; }
   .traffic .tlist .n { grid-row: span 2; width: 2.3vw; height: 2.3vw; border-radius: 50%; display: grid; place-items: center; font-size: 1.25vw; font-weight: 800; color: #fff; background: #d97706; }
   .traffic .tlist .h { font-size: 1.55vw; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
   .traffic .tlist .d { grid-column: 2 / 4; font-size: 1.2vw; color: var(--muted); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .traffic .tlist .m { font-size: 1.35vw; font-weight: 700; color: #f59e0b; white-space: nowrap; }
   [data-tone=light] .traffic .tlist .m { color: #b45309; }
-  .traffic .clear { margin: auto 0; text-align: center; font-size: 2vw; font-weight: 600; }
+  .traffic .clear { margin: 2vh 0; text-align: center; font-size: 1.8vw; font-weight: 600; }
   .traffic .clear small { display: block; margin-top: 1vh; font-size: 1.3vw; font-weight: 500; color: var(--muted); }
   .traffic .key { position: absolute; left: 4.2vw; bottom: 11vh; display: flex; align-items: center; gap: .8vw; font-size: 1.15vw; color: var(--muted);
     background: color-mix(in srgb, var(--bg1) 85%, transparent); padding: .8vh 1vw; border-radius: 99px; }
@@ -670,52 +674,59 @@ const cards = {
   // incidents numbered on the map and listed beside it. ?sample=1 shows made-up incidents on the plain map.
   traffic() {
     const sample = params.has('sample') && data.lat != null;
-    const T = data.traffic || (sample ? { zoom: data.trafficZoom || 10, homeX: (data.trafficHome || [.32])[0], homeY: (data.trafficHome || [0, .37])[1], items: SAMPLE_TRAFFIC() } : null);
-    if (!T || data.lat == null) return null;
-    const R = 6378137, world = 512 * 2 ** T.zoom, W = 1920, H = 1080;
+    const look = data.trafficLook || { zoom: 10, homeX: .32, homeY: .37, list: 'right', listSize: 'medium', count: 4, tone: 'theme', legend: true, homeDot: true, x0: 0, x1: .67 };
+    const live = data.traffic || (sample ? { items: SAMPLE_TRAFFIC().slice(0, look.count) } : null);
+    if (!live || data.lat == null) return null;
+    const T = { ...look, ...live };
+    // TomTom has whole zoom levels; steps in between scale its 512-pixel tiles a little (keep in step with LiveData.TrafficTiles).
+    const R = 6378137, W = 1920, H = 1080, tz = Math.round(T.zoom), sc = 2 ** (T.zoom - tz), world = 512 * 2 ** tz;
     const gx = lon => (lon + 180) / 360 * world;
     const gy = lat => (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2 * world;
-    const hy = T.homeY || .5, left = gx(data.lon) - W * T.homeX, top = gy(data.lat) - H * hy;
+    const left = gx(data.lon) - W * T.homeX / sc, top = gy(data.lat) - H * T.homeY / sc;   // in tile pixels
+    const sx = g => (g - left) * sc, sy = g => (g - top) * sc;                               // tile pixels to card pixels
     const pct = (v, of) => (v / of * 100).toFixed(3) + '%';
+    const tone = T.tone === 'theme' ? (document.documentElement.dataset.tone === 'light' ? 'light' : 'dark') : T.tone;
     let map;
     if (T.key) {
-      const dark = document.documentElement.dataset.tone !== 'light', k = encodeURIComponent(T.key), z = T.zoom, n = 2 ** z;
+      const dark = tone === 'dark', k = encodeURIComponent(T.key), n = 2 ** tz, size = `width:${pct(512 * sc, W)};height:${pct(512 * sc, H)}`;
+      const flow = T.roads === 'slow' ? (dark ? 'relative-delay-dark' : 'relative-delay') : (dark ? 'relative0-dark' : 'relative0');
       const tiles = [];
-      for (let ty = Math.floor(top / 512); ty * 512 < top + H; ty++)
-        for (let tx = Math.floor(left / 512); tx * 512 < left + W; tx++) {
-          const x = ((tx % n) + n) % n, pos = `left:${pct(tx * 512 - left, W)};top:${pct(ty * 512 - top, H)}`;
-          tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${z}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`,
-                     `<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${T.roads === 'slow' ? (dark ? 'relative-delay-dark' : 'relative-delay') : (dark ? 'relative0-dark' : 'relative0')}/${z}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
+      for (let ty = Math.floor(top / 512); ty * 512 < top + H / sc; ty++)
+        for (let tx = Math.floor(left / 512); tx * 512 < left + W / sc; tx++) {
+          const x = ((tx % n) + n) % n, pos = `left:${pct(sx(tx * 512), W)};top:${pct(sy(ty * 512), H)};${size}`;
+          tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`,
+                     `<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${flow}/${tz}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
         }
       map = `<div class="tiles">${tiles.join('')}</div>`;
     } else {
       // Example only: the plain outline map, same area.
-      const res = 2 * Math.PI * R / world, x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
-      const cx = x + (W / 2 - W * T.homeX) * res;
-      const cy = y + (hy - .5) * H * res;
+      const res = 2 * Math.PI * R / (512 * 2 ** T.zoom), x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
+      const cx = x + (W / 2 - W * T.homeX) * res, cy = y + (T.homeY - .5) * H * res;
       map = `<img class="plainmap" src="${radarMapUrl([cx - W / 2 * res, cy - H / 2 * res, cx + W / 2 * res, cy + H / 2 * res].map(v => v.toFixed(0)).join(','), W, H)}" alt="">`;
     }
-    const items = T.items || [];
+    const items = T.list === 'none' ? [] : (T.items || []);
     const cls = t => t.icon === 8 ? 'closed' : t.severity >= 3 ? 's3' : '';
+    const vx0 = W * T.x0, vx1 = W * T.x1;
     const pins = items.map((t, i) => {
       if (t.lat == null) return '';
-      const px = gx(t.lon) - left, py = gy(t.lat) - top;
-      if (px < -10 || px > W * .64 || py < H * .12 || py > H * .88) return '';   // off the visible map
-      const cx = Math.min(Math.max(px, 26), W * .62), cy = Math.min(Math.max(py, H * .16), H * .86);   // keep edge pins fully on screen
+      const px = sx(gx(t.lon)), py = sy(gy(t.lat));
+      if (px < vx0 - 10 || px > vx1 + 10 || py < H * .12 || py > H * .88) return '';   // off the visible map
+      const cx = Math.min(Math.max(px, vx0 + 26), vx1 - 26), cy = Math.min(Math.max(py, H * .16), H * .86);   // keep edge pins fully on screen
       return `<div class="tpin ${cls(t)}" style="left:${pct(cx, W)};top:${pct(cy, H)}">${i + 1}</div>`;
     }).join('');
     const where = t => [t.from, t.to].filter(Boolean).length === 2 ? `${t.from} to ${t.to}` : (t.from || t.to || '');
     const list = items.length ? `<div class="tlist">${items.map((t, i) => `<div class="it"><span class="n ${cls(t)}">${i + 1}</span>
         <div class="h">${esc(t.kind)}${t.road ? ' · ' + esc(t.road) : ''}</div><div class="m">${t.delayMinutes > 0 ? '+' + t.delayMinutes + ' min' : ''}</div>
         <div class="d">${esc(where(t) || t.description)}${where(t) && t.description && !/^(stationary|slow|queuing) traffic$/i.test(t.description) ? ' · ' + esc(t.description) : ''}</div></div>`).join('')}</div>`
-      : `<div class="clear">No crashes or closures<small>Colors on the map show how traffic is moving.</small></div>`;
-    const updated = T.updated ? 'Updated ' + fmtTime(new Date(T.updated)) + ' · TomTom' : 'TomTom';
-    return `<div class="card traffic">${map}
-      <div class="home" style="left:${pct(W * T.homeX, W)};top:${(hy * 100).toFixed(2)}%"></div>${pins}
-      <div class="over">${header('Traffic', sample && !data.traffic ? 'Example' : updated)}</div>
-      ${sample && !data.traffic ? '<div class="sample">EXAMPLE · NOT REAL TRAFFIC</div>' : ''}
-      <div class="panel">${list}</div>
-      <div class="key">Moving <i style="background:#22c55e"></i><i style="background:#f59e0b"></i><i style="background:#dc2626"></i> Stopped</div></div>`;
+      : `<div class="clear">No crashes or slowdowns<small>Colors on the map show how traffic is moving.</small></div>`;
+    const isSample = sample && !data.traffic;
+    const updated = isSample ? 'Example' : T.updated ? 'Updated ' + fmtTime(new Date(T.updated)) + ' · TomTom' : 'TomTom';
+    return `<div class="card traffic tone-${tone}">${map}
+      ${T.homeDot ? `<div class="home" style="left:${pct(W * T.homeX, W)};top:${(T.homeY * 100).toFixed(2)}%"></div>` : ''}${pins}
+      <div class="over">${header('Traffic', updated)}</div>
+      ${isSample ? '<div class="sample">EXAMPLE · NOT REAL TRAFFIC</div>' : ''}
+      ${T.list !== 'none' ? `<div class="panel ${T.list} ${T.listSize}">${list}</div>` : ''}
+      ${T.legend ? `<div class="key ${T.list === 'left' ? 'right' : ''}">Moving <i style="background:#22c55e"></i><i style="background:#f59e0b"></i><i style="background:#dc2626"></i> Stopped</div>` : ''}</div>`;
   },
 
   history() {

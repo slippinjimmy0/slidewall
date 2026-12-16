@@ -95,7 +95,22 @@ public sealed class LiveSettings
     public string TrafficArea { get; set; } = "metro";
     /// <summary>"all" colors every main road by speed; "slow" colors only the roads slower than normal.</summary>
     public string TrafficRoads { get; set; } = "all";
-    public int TrafficZoom => TrafficArea == "close" ? 11 : 10;
+    /// <summary>Map zoom from the control page's −/+ buttons, in quarter steps (0 = not set: from TrafficArea).
+    /// 10 shows a whole metro area, 11 half as far each way. In-between steps scale TomTom's tiles a little.</summary>
+    public double TrafficZoomLevel { get; set; }
+    public double TrafficZoom => TrafficZoomLevel > 0 ? Math.Clamp(TrafficZoomLevel, 9, 12.5) : TrafficArea == "close" ? 11 : 10;
+    /// <summary>The incident list box: "right", "left" or "none" (map only); "small", "medium" or "large"; how many items.</summary>
+    public string TrafficList { get; set; } = "right";
+    public string TrafficListSize { get; set; } = "medium";
+    public int TrafficListCount { get; set; } = 4;
+    /// <summary>"theme" (light map on light themes, dark on dark), "light" or "dark".</summary>
+    public string TrafficMapTone { get; set; } = "theme";
+    public bool TrafficLegend { get; set; } = true;
+    public bool TrafficHomeDot { get; set; } = true;
+    /// <summary>Width of the list box as a share of the card, plus its margins (keep in step with live.html).</summary>
+    public double TrafficPanelShare => TrafficList == "none" ? 0 : (TrafficListSize switch { "small" => 23, "large" => 34, _ => 28 } + 5) / 100.0;
+    /// <summary>The part of the card the map shows clearly, beside the list box (0–1 across).</summary>
+    public (double X0, double X1) TrafficVisible => TrafficList == "left" ? (TrafficPanelShare, 1) : (0, 1 - TrafficPanelShare);
     /// <summary>Map nudges from the control page's arrows, in steps of 5% of the screen: +X shows more to the east, +Y more to the south.</summary>
     /// <summary>List road closures on the Traffic card (most are small streets and overnight work, so off by default).</summary>
     public bool TrafficClosures { get; set; }
@@ -103,7 +118,7 @@ public sealed class LiveSettings
     public int TrafficMoveY { get; set; }
     /// <summary>Where home sits on the Traffic card (0–1 across and down). By default a third of the way across (the list is on
     /// the right) and above the middle (the scrolling message covers the bottom).</summary>
-    public double TrafficHomeX => 0.32 - 0.05 * TrafficMoveX;
+    public double TrafficHomeX => (TrafficVisible.X0 + TrafficVisible.X1) / 2 - 0.05 * TrafficMoveX;   // the middle of the map area
     public double TrafficHomeY => 0.37 - 0.05 * TrafficMoveY;
 
     /// <summary>True if the story mentions a blocked word (whole words; "crash" also catches crashes, crashed, crashing).</summary>

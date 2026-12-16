@@ -117,12 +117,13 @@ public sealed class LiveData
         lock (_gate) { Use().Tiles += n; SaveUse(); }
     }
     /// <summary>How many 512-pixel tiles cover the card (same sums as live.html).</summary>
-    public static int TrafficTiles(double lat, double lon, int zoom, double homeX, double homeY)
+    public static int TrafficTiles(double lat, double lon, double zoom, double homeX, double homeY)
     {
-        double world = 512 * Math.Pow(2, zoom);
+        int tz = (int)Math.Round(zoom); double sc = Math.Pow(2, zoom - tz);   // TomTom's zoom level, and how much its tiles are scaled
+        double world = 512 * Math.Pow(2, tz);
         double gx = (lon + 180) / 360 * world, gy = (1 - Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2 * world;
-        double left = gx - 1920 * homeX, top = gy - 1080 * homeY;
-        int cols = (int)(Math.Floor((left + 1919) / 512) - Math.Floor(left / 512) + 1), rows = (int)(Math.Floor((top + 1079) / 512) - Math.Floor(top / 512) + 1);
+        double left = gx - 1920 * homeX / sc, top = gy - 1080 * homeY / sc, w = 1920 / sc, h = 1080 / sc;
+        int cols = (int)(Math.Floor((left + w - 1) / 512) - Math.Floor(left / 512) + 1), rows = (int)(Math.Floor((top + h - 1) / 512) - Math.Floor(top / 512) + 1);
         return cols * rows;
     }
 
@@ -179,7 +180,7 @@ public sealed class LiveData
         }
 
         // Traffic: crashes, closures and slowdowns while the card is on: every 3 minutes at rush hour, 10 in the day, 30 at night.
-        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc + "|" + live.TrafficZoom + "|" + live.TrafficMoveX + "," + live.TrafficMoveY : "";
+        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc + "|" + live.TrafficZoom + "|" + live.TrafficMoveX + "," + live.TrafficMoveY + "|" + live.TrafficList + live.TrafficListSize : "";
         if (trafficKey != _trafficKey) { _trafficKey = trafficKey; _trafficAt = default; lock (_gate) _traffic = null; Changed(); TrafficVersion++; }
         if (trafficKey != "" && now - _trafficAt > TrafficEvery(DateTime.Now) - TimeSpan.FromSeconds(20) && !TrafficPaused)
         {
@@ -187,7 +188,7 @@ public sealed class LiveData
             lock (_gate) { Use().Checks++; SaveUse(); }
             await Try("traffic", async () =>
             {
-                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value, live.TrafficZoom, live.TrafficHomeX, live.TrafficHomeY);
+                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value, live.TrafficZoom, live.TrafficHomeX, live.TrafficHomeY, live.TrafficVisible.X0, live.TrafficVisible.X1);
                 lock (_gate) { _traffic = list; _trafficUpdated = DateTime.UtcNow; }
                 Changed(); TrafficVersion++;
             });
@@ -427,12 +428,12 @@ public sealed class LiveData
     /// 1920×1080 card) or 11 (closer in), set on the control page. Keep in step with live.html.</summary>
 
     /// <summary>The visible map area (west, south, east, north) of the Traffic card: the left part, beside the list.</summary>
-    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon, int zoom, double homeX = 0.32, double homeY = 0.37)
+    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon, double zoom, double homeX = 0.32, double homeY = 0.37, double x0 = 0, double x1 = 0.64)
     {
         const double R = 6378137;
         double res = 2 * Math.PI * R / (512 * Math.Pow(2, zoom));
         double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
-        double left = x - 1920 * homeX * res, right = x + 1920 * (0.64 - homeX) * res;
+        double left = x - 1920 * (homeX - x0) * res, right = x + 1920 * (x1 - homeX) * res;
         double top = y + 1080 * homeY * res, bottom = y - 1080 * (0.91 - homeY) * res;   // down to the scrolling message
         static double Lon(double mx) => mx / R * 180 / Math.PI;
         static double Lat(double my) => (2 * Math.Atan(Math.Exp(my / R)) - Math.PI / 2) * 180 / Math.PI;
@@ -459,9 +460,9 @@ public sealed class LiveData
         catch { return "Couldn't reach TomTom right now. Try again in a minute."; }
     }
 
-    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon, int zoom, double homeX, double homeY)
+    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon, double zoom, double homeX, double homeY, double x0, double x1)
     {
-        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon, zoom, homeX, homeY)));
+        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon, zoom, homeX, homeY, x0, x1)));
         var list = new List<TrafficItem>();
         foreach (var f in doc.RootElement.GetProperty("incidents").EnumerateArray())
         {
@@ -917,8 +918,11 @@ public sealed class LiveData
                 font = live.Font,
                 mapPlaces = _mapPlaces,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
-                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, updated = _trafficUpdated, items = _traffic.Where(t => live.TrafficClosures || t.Icon != 8).Take(6) } : null,
-                trafficZoom = live.TrafficZoom, trafficHome = new[] { live.TrafficHomeX, live.TrafficHomeY },
+                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, updated = _trafficUpdated, items = _traffic.Where(t => live.TrafficClosures || t.Icon != 8).Take(live.TrafficListCount) } : null,
+                // How the Traffic card looks (also used by the example before a key is added).
+                trafficLook = new { zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = live.TrafficHomeX, homeY = live.TrafficHomeY, list = live.TrafficList,
+                    listSize = live.TrafficListSize, count = live.TrafficListCount, tone = live.TrafficMapTone, legend = live.TrafficLegend, homeDot = live.TrafficHomeDot,
+                    x0 = live.TrafficVisible.X0, x1 = live.TrafficVisible.X1 },
                 gameOn = _games.Any(g => g.State == "in"),
                 markets = _indices,
                 stocks = _stocks,

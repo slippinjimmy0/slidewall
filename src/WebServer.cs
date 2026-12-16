@@ -693,6 +693,13 @@ public static class WebServer
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
                 l.NewsSummaries = incoming.NewsSummaries;
                 l.TrafficArea = incoming.TrafficArea == "close" ? "close" : "metro";
+                l.TrafficZoomLevel = incoming.TrafficZoomLevel > 0 ? Math.Round(Math.Clamp(incoming.TrafficZoomLevel, 9, 12.5) * 4) / 4 : 0;
+                l.TrafficList = incoming.TrafficList is "left" or "none" ? incoming.TrafficList : "right";
+                l.TrafficListSize = incoming.TrafficListSize is "small" or "large" ? incoming.TrafficListSize : "medium";
+                l.TrafficListCount = incoming.TrafficListCount is 3 or 6 ? incoming.TrafficListCount : 4;
+                l.TrafficMapTone = incoming.TrafficMapTone is "light" or "dark" ? incoming.TrafficMapTone : "theme";
+                l.TrafficLegend = incoming.TrafficLegend;
+                l.TrafficHomeDot = incoming.TrafficHomeDot;
                 l.TrafficRoads = incoming.TrafficRoads == "slow" ? "slow" : "all";
                 l.TrafficClosures = incoming.TrafficClosures;
                 l.TrafficMoveX = Math.Clamp(incoming.TrafficMoveX, -8, 8);

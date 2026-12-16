@@ -150,6 +150,9 @@
   .fgrid > .fl { font-weight: 600; font-size: 14px; padding-top: 7px; }
   .fgrid > div:not(.fl):not(.row) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   @media (max-width: 640px) { .fgrid { grid-template-columns: 1fr; gap: 4px; } .fgrid > .fl { padding-top: 12px; } }
+  .traf-grid { display: grid; grid-template-columns: 80px 1fr; gap: 10px 12px; align-items: center; }
+  .traf-grid .fl { font-weight: 600; font-size: 13px; }
+  .traf-grid .sep { width: 10px; }
   .traf-prev { position: relative; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
   .traf-prev iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
   .peek { font-size: 13px; color: var(--accent); text-decoration: none; white-space: nowrap; }
@@ -1052,19 +1055,32 @@ function renderLive() {
       <div class="row"><input id="liveBlockWord" placeholder="Word or phrase (e.g. shooting)" maxlength="60" style="width:260px">
         <button class="btn small" id="liveBlockAdd">Add</button></div>`)}
     ${sec('traffic', 'Traffic', L.trafficKey ? ['traffic'] : [], L.trafficKey ? 'TomTom key added' : '<span class="warn">Needs a free TomTom key</span>', `
-      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes and slowdowns. It checks every 8 minutes at weekday rush hours, every 30 minutes the rest of the day (45 on weekends), and every 2 hours overnight, to stay inside TomTom's free monthly allowance.</p>
+      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and a list of crashes and slowdowns. It checks every 8 minutes at weekday rush hours, every 30 minutes the rest of the day (45 on weekends), and every 2 hours overnight, to stay inside TomTom's free monthly allowance.</p>
         ${live.trafficUsage ? `<p class="hint">This month: <b style="color:var(--text)">${live.trafficUsage.checks.toLocaleString()}</b> of ${live.trafficUsage.checkLimit.toLocaleString()} traffic checks, about <b style="color:var(--text)">${live.trafficUsage.tiles.toLocaleString()}</b> of ${live.trafficUsage.tileLimit.toLocaleString()} map pictures.
           ${live.trafficUsage.paused ? '<span class="warn">Close to the free limit, so the Traffic card is paused until the 1st.</span>' : ''}</p>` : ''}
         <div class="row"><span>Key: <code>${esc(L.trafficKey.slice(0, 4))}…${esc(L.trafficKey.slice(-4))}</code></span>
           <button class="btn small" id="liveTrafficDel">Remove key</button> ${peek('/live/?card=traffic')}</div>
-        <div class="row">Map ${pickList('liveTrafArea', [['metro','Whole metro area (default)'],['close','Closer in']], L.trafficArea || 'metro')}
-          Color ${pickList('liveTrafRoads', [['all','Every main road by speed (default)'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}</div>
-        <label class="row" style="cursor:pointer"><input type="checkbox" id="liveTrafClosed" style="width:auto" ${L.trafficClosures ? 'checked' : ''}> List road closures too (most are small streets or overnight work)</label>
-        <div class="row">Move the map to show more to the
-          <button class="btn small" data-traf-move="0,-1">↑ North</button><button class="btn small" data-traf-move="0,1">↓ South</button>
-          <button class="btn small" data-traf-move="-1,0">← West</button><button class="btn small" data-traf-move="1,0">→ East</button>
-          ${L.trafficMoveX || L.trafficMoveY ? '<button class="btn small" data-traf-move="reset">Back to the start</button>' : ''}</div>
-        <div class="traf-prev"><iframe tabindex="-1" src="/live/?card=traffic&framed=1&thumb=1" title="Traffic map preview"></iframe></div>`
+        <div class="traf-grid">
+          <div class="fl">Map</div>
+          <div class="row"><button class="btn small" data-traf-zoom="-1" title="Show a bigger area">− Zoom out</button><button class="btn small" data-traf-zoom="1" title="Show a smaller area, closer up">+ Zoom in</button>
+            <span class="sep"></span>
+            <button class="btn small" data-traf-move="0,-1" title="Show more to the north">↑</button><button class="btn small" data-traf-move="0,1" title="Show more to the south">↓</button>
+            <button class="btn small" data-traf-move="-1,0" title="Show more to the west">←</button><button class="btn small" data-traf-move="1,0" title="Show more to the east">→</button>
+            ${L.trafficMoveX || L.trafficMoveY || L.trafficZoomLevel ? '<button class="btn small" data-traf-move="reset">Back to the start</button>' : ''}</div>
+          <div class="fl">Colors</div>
+          <div class="row">${pickList('liveTrafRoads', [['all','Every main road by speed'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}
+            ${pickList('liveTrafTone', [['theme','Map matches the theme'],['light','Light map'],['dark','Dark map']], L.trafficMapTone || 'theme')}</div>
+          <div class="fl">List box</div>
+          <div class="row">${pickList('liveTrafList', [['right','On the right'],['left','On the left'],['none','No list (map only)']], L.trafficList || 'right')}
+            ${L.trafficList === 'none' ? '' : pickList('liveTrafSize', [['small','Small'],['medium','Medium'],['large','Large']], L.trafficListSize || 'medium')
+              + pickList('liveTrafCount', [['3','Up to 3'],['4','Up to 4'],['6','Up to 6']], String(L.trafficListCount || 4))}</div>
+          <div class="fl">Show</div>
+          <div class="row">
+            <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafClosed" style="width:auto" ${L.trafficClosures ? 'checked' : ''}> Road closures</label>
+            <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafLegend" style="width:auto" ${L.trafficLegend !== false ? 'checked' : ''}> Color key</label>
+            <label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="liveTrafDot" style="width:auto" ${L.trafficHomeDot !== false ? 'checked' : ''}> Your location dot</label></div>
+        </div>
+        <div class="traf-prev"><iframe tabindex="-1" src="/live/?card=traffic&framed=1&thumb=1&sample=1" title="Traffic map preview"></iframe></div>`
       : `<p class="hint">Traffic data comes from TomTom, which needs a free key (no credit card). It takes about two minutes:</p>
         <ol class="hint" style="margin:0;padding-left:20px;line-height:1.6">
           <li>Go to <a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">developer.tomtom.com</a> and create a free account.</li>
@@ -1203,9 +1219,16 @@ $('#liveBody').addEventListener('click', async e => {
     try { const r = await api('POST', '/api/live/ticker', { symbol: sym }); L.tickers.push(r.symbol); return saveLive(`${r.symbol} (${r.name}) added`); }
     catch (err) { return toast(err.message); }
   }
+  const zm = e.target.closest('[data-traf-zoom]');
+  if (zm) {
+    const cur = L.trafficZoomLevel || (L.trafficArea === 'close' ? 11 : 10);
+    const next = Math.max(9, Math.min(12.5, cur + .25 * Number(zm.dataset.trafZoom)));
+    if (next === cur) return toast(next === 9 ? 'That\'s as far out as it goes.' : 'That\'s as close as it goes.');
+    L.trafficZoomLevel = next; return saveLive(Number(zm.dataset.trafZoom) > 0 ? 'Zoomed in' : 'Zoomed out');
+  }
   const mv = e.target.closest('[data-traf-move]');
   if (mv) {
-    if (mv.dataset.trafMove === 'reset') { L.trafficMoveX = 0; L.trafficMoveY = 0; }
+    if (mv.dataset.trafMove === 'reset') { L.trafficMoveX = 0; L.trafficMoveY = 0; L.trafficZoomLevel = 0; }
     else { const [dx, dy] = mv.dataset.trafMove.split(',').map(Number); L.trafficMoveX = Math.max(-8, Math.min(8, (L.trafficMoveX || 0) + dx)); L.trafficMoveY = Math.max(-8, Math.min(8, (L.trafficMoveY || 0) + dy)); }
     return saveLive('Traffic map moved');
   }
@@ -1272,7 +1295,10 @@ $('#liveBody').addEventListener('change', async e => {
     return;
   }
   if (t.id === 'liveTrafClosed') { L.trafficClosures = t.checked; return saveLive(t.checked ? 'Road closures will be listed' : 'Road closures hidden'); }
-  const simple = { liveTrafArea: ['trafficArea', v => v, 'Traffic map area changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
+  if (t.id === 'liveTrafLegend') { L.trafficLegend = t.checked; return saveLive(t.checked ? 'Color key shown' : 'Color key hidden'); }
+  if (t.id === 'liveTrafDot') { L.trafficHomeDot = t.checked; return saveLive(t.checked ? 'Location dot shown' : 'Location dot hidden'); }
+  if (t.id === 'liveTrafCount') { L.trafficListCount = Number(t.value); return saveLive('Traffic list changed'); }
+  const simple = { liveTrafTone: ['trafficMapTone', v => v, 'Map colors changed'], liveTrafList: ['trafficList', v => v, 'Traffic list moved'], liveTrafSize: ['trafficListSize', v => v, 'Traffic list size changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
     liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
     liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };
   if (simple[t.id]) { const [k, conv, msg] = simple[t.id]; L[k] = conv(t.value); return saveLive(msg); }
