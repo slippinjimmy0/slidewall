@@ -26,6 +26,7 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 - an animated radar loop of the last hour around your zip code
 - national headlines (NPR) and local headlines from any news sites' RSS feeds you add
 - scores and upcoming games for the teams you pick (NFL, NBA, MLB, NHL, WNBA, MLS and college). While one of them is playing, the score comes around every other card.
+- the markets: S&P 500, Dow and Nasdaq for the day with a small chart, and a list of stocks you pick (it starts with a few big names; add or remove them on the page)
 - a quote of the day (built-in list, your own, or both)
 - "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
@@ -37,7 +38,7 @@ Two extras work on every screen, not just Live info ones:
 - **Scrolling message:** a line of text along the bottom of the screens ("Inventory due Friday"). It can be shown on every screen or only on Live info screens.
 - **Severe weather takeover:** during a tornado, severe thunderstorm, flash flood or similar short-term warning for your zip code, every screen shows the warning until it ends (unless the screens are paused). Can be turned off.
 
-No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), radar from NOAA over a US Geological Survey map, "On this day" from Wikipedia, zip codes from zippopotam.us, and scores from ESPN's public scoreboard feed. That feed is unofficial and could change; if it does, the sports cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
+No accounts or API keys are needed. Weather comes from the National Weather Service (api.weather.gov), radar from NOAA over a US Geological Survey map, "On this day" from Wikipedia, zip codes from zippopotam.us, scores from ESPN's public scoreboard feed, and stock prices from Yahoo Finance's public chart feed (about 15 minutes delayed). The ESPN and Yahoo feeds are unofficial and could change; if one does, those cards are skipped and the rest keeps working. The cards are web pages drawn by Microsoft WebView2 (built into Windows 11) and saved as pictures, so they play exactly like slides. Data is fetched only while something uses it.
 
 ## How it stays running
 

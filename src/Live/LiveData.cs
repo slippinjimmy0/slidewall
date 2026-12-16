@@ -29,6 +29,10 @@ public sealed class LiveData
     List<Headline> _news = new(), _localNews = new();
     List<GameInfo> _games = new();
     List<HistoryItem> _history = new();
+    List<Quote> _indices = new(), _stocks = new();
+    DateTime _marketsAt;
+    bool _marketOpen;
+    string _tickersKey = "";
     string _historyDay = "";
     DateTime _weatherAt, _alertsAt, _newsAt, _sportsAt, _scoreboardAt, _historyTriedAt;
     string _locationKey = "", _teamsKey = "", _feedsKey = "";
@@ -107,6 +111,14 @@ public sealed class LiveData
             await Try("this day in history", () => FetchHistory(DateTime.Today));
         }
 
+        string tickers = string.Join(",", live.Tickers);
+        if (tickers != _tickersKey) { _tickersKey = tickers; _marketsAt = default; }
+        if ((live.IsOn("markets") || live.IsOn("stocks")) && now - _marketsAt > TimeSpan.FromMinutes(_marketOpen ? 5 : 60))
+        {
+            _marketsAt = now;
+            await Try("stock prices", () => FetchMarkets(live.IsOn("markets"), live.IsOn("stocks") ? live.Tickers : new List<string>()));
+        }
+
         string teams = string.Join("|", live.Teams.Select(t => t.League + "/" + t.Id));
         if (teams != _teamsKey) { _teamsKey = teams; _sportsAt = _scoreboardAt = default; lock (_gate) _games = new(); Changed(); }
         if (live.Teams.Count > 0 && (live.IsOn("scores") || live.IsOn("schedule")))
@@ -118,6 +130,69 @@ public sealed class LiveData
             lock (_gate) playing = _games.Any(g => g.State == "in");
             if (gameOn && now - _scoreboardAt > TimeSpan.FromMinutes(playing ? 1 : 2)) { await Try("live scores", () => FetchScoreboards(live.Teams)); _scoreboardAt = now; }
         }
+    }
+
+    // ---------- stocks ----------
+
+    static readonly (string Symbol, string Name)[] Indices = { ("^GSPC", "S&P 500"), ("^DJI", "Dow"), ("^IXIC", "Nasdaq") };
+
+    /// <summary>A stock or index for the day, from Yahoo Finance's public chart feed (unofficial, about 15 minutes delayed, no account).</summary>
+    public static async Task<Quote?> LookUpQuote(string symbol)
+    {
+        using var resp = await Http.GetAsync($"https://query1.finance.yahoo.com/v8/finance/chart/{Uri.EscapeDataString(symbol)}?range=1d&interval=5m");
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var res = doc.RootElement.GetProperty("chart").GetProperty("result");
+        if (res.ValueKind != JsonValueKind.Array || res.GetArrayLength() == 0) return null;
+        var r = res[0];
+        var m = r.GetProperty("meta");
+        double Num(JsonElement e, string name) => e.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Number ? x.GetDouble() : double.NaN;
+        double price = Num(m, "regularMarketPrice"), prev = Num(m, "chartPreviousClose");
+        if (double.IsNaN(prev)) prev = Num(m, "previousClose");
+        if (double.IsNaN(price)) return null;
+        var points = new List<double>();
+        if (r.TryGetProperty("indicators", out var ind) && ind.GetProperty("quote")[0].TryGetProperty("close", out var closes))
+            foreach (var c in closes.EnumerateArray()) if (c.ValueKind == JsonValueKind.Number) points.Add(Math.Round(c.GetDouble(), 2));
+        bool open = false;
+        if (m.TryGetProperty("currentTradingPeriod", out var tp) && tp.TryGetProperty("regular", out var reg))
+        {
+            long nowS = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            open = nowS >= reg.GetProperty("start").GetInt64() && nowS < reg.GetProperty("end").GetInt64();
+        }
+        string name = m.TryGetProperty("shortName", out var sn) ? sn.GetString() ?? "" : "";
+        if (name == "" && m.TryGetProperty("longName", out var ln)) name = ln.GetString() ?? "";
+        return new Quote
+        {
+            Symbol = m.TryGetProperty("symbol", out var s) ? s.GetString() ?? symbol : symbol,
+            Name = Regex.Replace(name, @",?\s+(Inc\.?|Corporation|Corp\.?|Company|Co\.|Incorporated|Ltd\.?|plc|N\.V\.|Holdings,? Inc\.?)$", "", RegexOptions.IgnoreCase).Trim().TrimEnd('&', ',', ' '),
+            Price = Math.Round(price, 2),
+            PrevClose = double.IsNaN(prev) ? null : Math.Round(prev, 2),
+            AsOf = m.TryGetProperty("regularMarketTime", out var t) && t.TryGetInt64(out var ts) ? DateTimeOffset.FromUnixTimeSeconds(ts) : DateTimeOffset.UtcNow,
+            Open = open,
+            Points = points,
+        };
+    }
+
+    async Task FetchMarkets(bool indices, List<string> tickers)
+    {
+        var idx = new List<Quote>();
+        if (indices)
+            foreach (var (sym, name) in Indices)
+                if (await LookUpQuote(sym) is { } q) { q.Name = name; idx.Add(q); }
+        var stocks = new List<Quote>();
+        foreach (var sym in tickers)
+        {
+            try { if (await LookUpQuote(sym) is { } q) stocks.Add(q); }
+            catch (Exception ex) { Log.Info($"WARN Live info: couldn't get {sym} ({ex.Message})"); }
+        }
+        lock (_gate)
+        {
+            if (idx.Count > 0 || !indices) _indices = idx;
+            if (stocks.Count > 0 || tickers.Count == 0) _stocks = stocks;
+            _marketOpen = idx.Concat(stocks).Any(q => q.Open);
+        }
+        Changed();
     }
 
     // ---------- on this day ----------
@@ -532,6 +607,9 @@ public sealed class LiveData
                 icons = live.Icons,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
                 gameOn = _games.Any(g => g.State == "in"),
+                markets = _indices,
+                stocks = _stocks,
+                marketOpen = _marketOpen,
                 weather = _weather,
                 alerts = _alerts,
                 news = _news.Take(7),
@@ -570,6 +648,8 @@ public sealed class LiveData
     public bool HasLocalNews { get { lock (_gate) return _localNews.Count > 0; } }
     public bool HasWeather { get { lock (_gate) return _weather != null; } }
     public bool HasHistory { get { lock (_gate) return _history.Count > 0 && _historyDay == DateTime.Today.ToString("yyyyMMdd"); } }
+    public bool HasMarkets { get { lock (_gate) return _indices.Count > 0; } }
+    public bool HasStocks { get { lock (_gate) return _stocks.Count > 0; } }
     public bool HasLiveGame { get { lock (_gate) return _games.Any(g => g.State == "in"); } }
     public bool HasScores { get { var now = DateTime.UtcNow; lock (_gate) return _games.Any(g => g.State == "in" || (g.State == "post" && g.Date > now.AddDays(-3))); } }
     public bool HasUpcoming { get { var now = DateTime.UtcNow; lock (_gate) return _games.Any(g => g.State == "pre" && g.Date > now.AddHours(-6)); } }
@@ -594,6 +674,18 @@ public sealed class WeatherInfo
     public NowInfo? Now { get; set; }
     public List<HourInfo> Hours { get; set; } = new();
     public List<ForecastPeriod> Periods { get; set; } = new();
+}
+
+public sealed class Quote
+{
+    public string Symbol { get; set; } = "";
+    public string Name { get; set; } = "";
+    public double Price { get; set; }
+    public double? PrevClose { get; set; }
+    public DateTimeOffset AsOf { get; set; }
+    public bool Open { get; set; }
+    /// <summary>Prices through the day, every 5 minutes (for the little chart).</summary>
+    public List<double> Points { get; set; } = new();
 }
 
 public sealed class HistoryItem

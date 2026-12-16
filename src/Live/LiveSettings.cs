@@ -59,6 +59,8 @@ public sealed class LiveSettings
     public bool WeatherBackgrounds { get; set; } = true;
     /// <summary>Weather icon set: emoji (Windows' own), meteocons, fluent (3D) or flat.</summary>
     public string Icons { get; set; } = "emoji";
+    /// <summary>Stock symbols for the Stocks card, in order.</summary>
+    public List<string> Tickers { get; set; } = new() { "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "JPM" };
 
     public bool IsOn(string card) => Cards.TryGetValue(card, out var on) ? on : LiveCards.All.First(c => c.Key == card).OnByDefault;
 }
@@ -114,6 +116,8 @@ public static class LiveCards
         new("localnews", "Local news", "Headlines from the local news sites you add below", true),
         new("scores", "Scores", "Recent and live scores for your teams", true),
         new("schedule", "Coming up", "Your teams' next games", true),
+        new("markets", "Markets", "S&P 500, Dow and Nasdaq for the day (about 15 minutes delayed)", true),
+        new("stocks", "Stocks", "The stock tickers you pick below (about 15 minutes delayed)", true),
         new("quote", "Quote of the day", "A new quote every day", true),
         new("history", "On this day", "A few things that happened on today's date (from Wikipedia)", true),
         new("countdowns", "Countdowns", "Days left until the events you add", false),

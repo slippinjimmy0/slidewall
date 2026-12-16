@@ -479,6 +479,20 @@ public static class WebServer
 
         // ---------- live info ----------
 
+        // Check a stock symbol before it's added (returns its name).
+        app.MapPost("/api/live/ticker", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            string sym = body.TryGetProperty("symbol", out var v) ? (v.GetString() ?? "").Trim().ToUpperInvariant() : "";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(sym, @"^[A-Z0-9.^=\-]{1,12}$")) return Results.BadRequest(new { error = "That doesn't look like a stock symbol." });
+            try
+            {
+                var q = await LiveData.LookUpQuote(sym);
+                return q == null ? Results.BadRequest(new { error = $"Couldn't find a stock called {sym}." }) : Results.Ok(new { symbol = q.Symbol, name = q.Name });
+            }
+            catch { return Results.BadRequest(new { error = "Couldn't check that symbol right now. Try again in a minute." }); }
+        });
+
         app.MapGet("/live/", () => Results.Content(DevFile("live.html") ?? liveHtml, "text/html; charset=utf-8"));
 
         // Weather icon sets for the cards (built in, so nothing is fetched from elsewhere).
@@ -540,6 +554,8 @@ public static class WebServer
                 l.TickerEverywhere = incoming.TickerEverywhere;
                 l.AlertTakeover = incoming.AlertTakeover;
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
+                l.Tickers = (incoming.Tickers ?? new()).Select(t => (t ?? "").Trim().ToUpperInvariant())
+                    .Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[A-Z0-9.^=\-]{1,12}$")).Distinct().Take(12).ToList();
                 l.Icons = incoming.Icons is "meteocons" or "fluent" or "flat" ? incoming.Icons : "emoji";
             });
             liveData.Kick();

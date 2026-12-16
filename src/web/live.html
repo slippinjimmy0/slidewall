@@ -202,6 +202,28 @@
   .event .tx { font-size: 2.05vw; line-height: 1.35; font-weight: 500; }
   [data-theme=light] .event { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
 
+  /* markets */
+  .up { color: var(--good); } .down { color: var(--bad); }
+  .idx { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2vw; padding-bottom: 2vh; }
+  .idx .tile { background: var(--tile); border-radius: 1.4vw; padding: 3.4vh 2vw 2.6vh; display: flex; flex-direction: column; }
+  .idx .nm { font-size: 2.2vw; font-weight: 700; }
+  .idx .px { font-size: 4.6vw; font-weight: 600; letter-spacing: -.02em; margin-top: 1.2vh; font-variant-numeric: tabular-nums; }
+  .idx .ch { font-size: 2vw; font-weight: 600; margin-top: .6vh; font-variant-numeric: tabular-nums; }
+  .idx svg { width: 100%; flex: 1; min-height: 12vh; margin-top: 3vh; overflow: visible; }
+  [data-theme=light] .idx .tile, [data-theme=light] .stk { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
+  .stocks { display: grid; gap: calc(var(--z, 1) * 1.4vh) 2vw; align-content: center; }
+  .stocks.cols2 { grid-template-columns: 1fr 1fr; }
+  .stk { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; align-items: center; gap: 1.4vw;
+    background: var(--tile); border-radius: calc(var(--z, 1) * 1vw); padding: calc(var(--z, 1) * 1.7vh) 1.6vw; }
+  .stk .sy { font-size: calc(var(--z, 1) * 2.1vw); font-weight: 700; }
+  .stk .nm { font-size: calc(var(--z, 1) * 1.35vw); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stk svg { width: 100%; height: calc(var(--z, 1) * 5vh); }
+  .stk .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .stk .px { font-size: calc(var(--z, 1) * 2vw); font-weight: 600; }
+  .stk .pill { display: inline-block; margin-top: .5vh; font-size: calc(var(--z, 1) * 1.35vw); font-weight: 700; padding: .3vh .7vw; border-radius: 99px; }
+  .stk .pill.up { background: color-mix(in srgb, var(--good) 18%, transparent); }
+  .stk .pill.down { background: color-mix(in srgb, var(--bad) 18%, transparent); }
+
   /* game day */
   .label .dot { display: inline-block; width: .8vw; height: .8vw; border-radius: 50%; background: var(--bad); margin-right: .6vw; vertical-align: .05vw; box-shadow: 0 0 0 .3vw color-mix(in srgb, var(--bad) 30%, transparent); }
 </style>
@@ -482,6 +504,29 @@ const cards = {
         <div class="tx">${esc(e.text)}</div></div>`).join('')}</div></div>`;
   },
 
+  markets() {
+    const q = data.markets || []; if (!q.length) return null;
+    return `<div class="card">${header('Markets', marketMeta(q))}
+      <div class="idx grow">${q.map(x => {
+        const c = change(x);
+        return `<div class="tile"><div class="nm">${esc(x.name)}</div><div class="px">${num(x.price)}</div>
+          <div class="ch ${c.cls}">${c.arrow} ${c.abs} (${c.pct})</div>${spark(x, true)}</div>`;
+      }).join('')}</div></div>`;
+  },
+
+  stocks() {
+    const q = data.stocks || []; if (!q.length) return null;
+    const n = Math.min(q.length, 12), two = n > 6;
+    const rows = two ? Math.ceil(n / 2) : n;
+    const z = Math.min(1.35, Math.max(.62, 6 / Math.max(rows, 4.5)));
+    return `<div class="card">${header('Stocks', marketMeta(q))}
+      <div class="stocks grow ${two ? 'cols2' : ''}" style="--z:${z}">${q.slice(0, 12).map(x => {
+        const c = change(x);
+        return `<div class="stk"><div style="min-width:0"><div class="sy">${esc(x.symbol)}</div><div class="nm">${esc(x.name)}</div></div>${spark(x, false)}
+          <div class="r"><div class="px">${num(x.price)}</div><div class="pill ${c.cls}">${c.arrow} ${c.pct}</div></div></div>`;
+      }).join('')}</div></div>`;
+  },
+
   news() { return newsCard('National news', data.news); },
   localnews() { return newsCard('Local news', data.localNews); },
 
@@ -539,6 +584,40 @@ const cards = {
     }).join('')}</div></div>`;
   },
 };
+
+// ---------- market helpers ----------
+function num(v) { return v == null ? '–' : v.toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function change(x) {
+  if (x.prevClose == null) return { cls: '', arrow: '', abs: '', pct: '' };
+  const d = x.price - x.prevClose, p = d / x.prevClose * 100;
+  return { cls: d >= 0 ? 'up' : 'down', arrow: d >= 0 ? '▲' : '▼', abs: (d >= 0 ? '+' : '−') + num(Math.abs(d)), pct: (d >= 0 ? '+' : '−') + Math.abs(p).toFixed(2) + '%' };
+}
+function marketMeta(list) {
+  const t = list.map(x => new Date(x.asOf)).sort((a, b) => b - a)[0];
+  const open = data.marketOpen;
+  const when = t ? (t.toDateString() === new Date().toDateString() ? fmtTime(t) : t.toLocaleDateString([], { weekday: 'short' }) + ' ' + fmtTime(t)) : '';
+  if (open) return 'Delayed about 15 min' + (when ? ' · as of ' + when : '');
+  return 'Market closed' + (t && t.toDateString() !== new Date().toDateString() ? ' · ' + t.toLocaleDateString([], { weekday: 'long' }) + "'s close" : '');
+}
+// A little line chart of the day, with a dashed line at yesterday's close.
+function spark(x, big) {
+  const pts = x.points || []; if (pts.length < 2) return '<svg></svg>';
+  const all = x.prevClose != null ? pts.concat([x.prevClose]) : pts;
+  const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
+  const W = 100, H = 40, n = pts.length;
+  // Spread over the whole trading day (78 five-minute steps) so a morning shows as part of a day.
+  const steps = Math.max(n - 1, 77);
+  const xy = pts.map((v, i) => [(i / steps * W).toFixed(2), (H - (v - lo) / span * H).toFixed(2)]);
+  const line = xy.map(p => p.join(',')).join(' ');
+  const up = x.prevClose == null || x.price >= x.prevClose, col = up ? 'var(--good)' : 'var(--bad)';
+  const base = x.prevClose != null ? (H - (x.prevClose - lo) / span * H).toFixed(2) : null;
+  const id = 'g' + Math.random().toString(36).slice(2, 8);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="${big ? .35 : .25}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    ${base ? `<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--muted)" stroke-opacity=".5" stroke-dasharray="1.5 1.5" vector-effect="non-scaling-stroke" stroke-width="1.5"/>` : ''}
+    <polygon points="0,${H} ${line} ${xy[n - 1][0]},${H}" fill="url(#${id})"/>
+    <polyline points="${line}" fill="none" stroke="${col}" stroke-width="${big ? 3 : 2.2}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
 
 function newsCard(label, list) {
   if (!list?.length) return null;
