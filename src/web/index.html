@@ -1064,11 +1064,6 @@ function renderLive() {
       <h4>Severe weather</h4>
       <label class="row" style="cursor:pointer"><input type="checkbox" id="liveTakeover" style="width:auto" ${L.alertTakeover ? 'checked' : ''}>
         During a tornado, severe thunderstorm or flash flood warning for ${L.place ? esc(L.place) : 'your zip code'}, show the warning on every screen until it ends</label>
-      <div class="ctile" style="max-width:420px;margin-top:8px">
-        <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=alerts&framed=1&thumb=1&sample=1" title="Example warning"></iframe>
-          <a href="/live/?card=alerts&sample=1" target="_blank" title="See the example full size"></a></div>
-        <small>What a warning looks like on the screens (an example, not a real alert). Click it to see it full size.</small>
-      </div>
     </div>`;
 }
 

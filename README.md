@@ -32,7 +32,7 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 - "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
 
-The Radar card can be set to show only when there's rain, snow or a weather alert on its map. The Weather alerts card and the Severe weather section show an example warning, so you can see what one looks like before a real one comes.
+The Radar card can be set to show only when there's rain, snow or a weather alert on its map. The Weather alerts card in the gallery shows an example warning, so you can see what one looks like before a real one comes.
 
 The news cards show a short summary under each headline (from the news source's own feed); untick it under National news for headlines only.
 
