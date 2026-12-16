@@ -999,12 +999,12 @@ function renderLive() {
       <div class="gallery">${cardOrder().map((k, i, all) => {
         const c = live.cards.find(x => x.key === k), secs = (L.cardSeconds || {})[k] || 0;
         return `<div class="ctile ${on(k) ? '' : 'off'}" data-tile="${k}">
-          <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=${k}&framed=1&thumb=1${k === 'alerts' ? '&sample=1' : ''}" title="${esc(c.title)}"></iframe>
-            <a href="/live/?card=${k}${k === 'alerts' ? '&sample=1' : ''}" target="_blank" title="See ${esc(c.title)} full size"></a></div>
+          <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=${k}&framed=1&thumb=1${k === 'alerts' || (k === 'traffic' && !L.trafficKey) ? '&sample=1' : ''}" title="${esc(c.title)}"></iframe>
+            <a href="/live/?card=${k}${k === 'alerts' || (k === 'traffic' && !L.trafficKey) ? '&sample=1' : ''}" target="_blank" title="See ${esc(c.title)} full size"></a></div>
           <div class="top"><label><input type="checkbox" data-live-card="${k}" ${on(k) ? 'checked' : ''}><span class="n">${i + 1}</span> ${esc(c.title)}</label>
             <button class="mv" data-card-move="-1" data-key="${k}" title="Move earlier" ${i === 0 ? 'disabled' : ''}>◀</button>
             <button class="mv" data-card-move="1" data-key="${k}" title="Move later" ${i === all.length - 1 ? 'disabled' : ''}>▶</button></div>
-          <small>${esc(c.description)}${k === 'alerts' ? ' The picture is an example; real alerts show only when the weather service issues one.' : ''}</small>
+          <small>${esc(c.description)}${k === 'alerts' ? ' The picture is an example; real alerts show only when the weather service issues one.' : ''}${k === 'traffic' && !L.trafficKey ? ' The picture is an example; add a free key under What\'s on them to turn it on.' : ''}</small>
           ${k === 'radar' ? `<label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;cursor:pointer"><input type="checkbox" id="liveRadarWx" style="width:auto;margin-top:2px" ${L.radarOnlyWhenWeather ? 'checked' : ''}> Only show when there's rain, snow or a weather alert on the map</label>` : ''}
           <select data-card-secs="${k}" title="How long this card stays up">
             <option value="0">${L.secondsPerCard} seconds (usual)</option>
@@ -1049,6 +1049,17 @@ function renderLive() {
       <div class="chips">${(L.newsBlocked || []).length ? L.newsBlocked.map((w, i) => `<span class="chip">${esc(w)}<button title="Remove" data-live-del="newsBlocked" data-i="${i}">×</button></span>`).join('') : '<span class="hint">Nothing blocked yet.</span>'}</div>
       <div class="row"><input id="liveBlockWord" placeholder="Word or phrase (e.g. shooting)" maxlength="60" style="width:260px">
         <button class="btn small" id="liveBlockAdd">Add</button></div>`)}
+    ${sec('traffic', 'Traffic', L.trafficKey ? ['traffic'] : [], L.trafficKey ? 'TomTom key added' : '<span class="warn">Needs a free TomTom key</span>', `
+      ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes, closures and slowdowns, updated every 5 minutes.</p>
+        <div class="row"><span>Key: <code>${esc(L.trafficKey.slice(0, 4))}…${esc(L.trafficKey.slice(-4))}</code></span>
+          <button class="btn small" id="liveTrafficDel">Remove key</button> ${peek('/live/?card=traffic')}</div>`
+      : `<p class="hint">Traffic data comes from TomTom, which needs a free key (no credit card). It takes about two minutes:</p>
+        <ol class="hint" style="margin:0;padding-left:20px;line-height:1.6">
+          <li>Go to <a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">developer.tomtom.com</a> and create a free account.</li>
+          <li>Open your dashboard, find <b>Keys</b>, and copy the key it made for you (or click <b>Create key</b>).</li>
+          <li>Paste it here. The free plan covers far more than a few screens use.</li></ol>
+        <div class="row"><input id="liveTrafficKey" placeholder="Paste the TomTom key" style="width:330px" autocomplete="off" spellcheck="false">
+          <button class="btn small" id="liveTrafficSave">Check and save</button> ${peek('/live/?card=traffic&sample=1', 'See an example')}</div>`}`)}
     ${sec('quote', 'Quote of the day', ['quote'], [L.builtInQuotes ? 'Built-in quotes' : '', L.myQuotes.length ? `${L.myQuotes.length} of your own` : ''].filter(Boolean).join(' + ') || '<span class="warn">No quotes to show</span>', `
       <label class="row" style="cursor:pointer"><input type="checkbox" id="liveBuiltIn" style="width:auto" ${L.builtInQuotes ? 'checked' : ''}> Use the built-in quotes</label>
       <p class="hint">Your own quotes, one per line. Put the author after a dash: <i>Quality is everyone's job — W. Edwards Deming</i></p>
@@ -1179,6 +1190,15 @@ $('#liveBody').addEventListener('click', async e => {
     try { const r = await api('POST', '/api/live/ticker', { symbol: sym }); L.tickers.push(r.symbol); return saveLive(`${r.symbol} (${r.name}) added`); }
     catch (err) { return toast(err.message); }
   }
+  if (t.id === 'liveTrafficSave' || t.id === 'liveTrafficDel') {
+    const key = t.id === 'liveTrafficDel' ? '' : $('#liveTrafficKey').value.trim();
+    if (t.id === 'liveTrafficSave' && !key) return toast('Paste the key first.');
+    if (t.id === 'liveTrafficDel' && !confirm('Remove the TomTom key? The Traffic card will stop showing.')) return;
+    t.disabled = true; if (key) t.textContent = 'Checking…';
+    try { await api('POST', '/api/live/traffickey', { key }); await loadLive(); toast(key ? 'Key works. The Traffic card is on.' : 'Key removed'); }
+    catch (err) { toast(err.message); t.disabled = false; t.textContent = 'Check and save'; }
+    return;
+  }
   if (t.id === 'liveBlockAdd') {
     const w = $('#liveBlockWord').value.trim();
     if (w.length < 2) return toast('Type a word or phrase first.');
@@ -1277,7 +1297,7 @@ $('#liveBody').addEventListener('change', async e => {
 });
 $('#liveBody').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return;
-  const btn = { liveTicker1: 'liveTickerAdd', liveZip: 'liveZipBtn', liveTicker: 'liveTickerSave', liveFeedUrl: 'liveFeedAdd', liveCdTitle: 'liveCdAdd', liveCeName: 'liveCeAdd', liveBlockWord: 'liveBlockAdd' }[e.target.id];
+  const btn = { liveTicker1: 'liveTickerAdd', liveZip: 'liveZipBtn', liveTicker: 'liveTickerSave', liveFeedUrl: 'liveFeedAdd', liveCdTitle: 'liveCdAdd', liveCeName: 'liveCeAdd', liveBlockWord: 'liveBlockAdd', liveTrafficKey: 'liveTrafficSave' }[e.target.id];
   if (btn) { e.preventDefault(); $('#' + btn).click(); }
 });
 

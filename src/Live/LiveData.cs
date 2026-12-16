@@ -125,6 +125,20 @@ public sealed class LiveData
             await Try("radar map towns", () => FetchMapPlaces(live.Lat!.Value, live.Lon!.Value, mapKey));
         }
 
+        // Traffic: crashes, closures and slowdowns, every 5 minutes while the card is on.
+        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc : "";
+        if (trafficKey != _trafficKey) { _trafficKey = trafficKey; _trafficAt = default; lock (_gate) _traffic = null; Changed(); }
+        if (trafficKey != "" && now - _trafficAt > TimeSpan.FromMinutes(5))
+        {
+            _trafficAt = now;
+            await Try("traffic", async () =>
+            {
+                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value);
+                lock (_gate) { _traffic = list; _trafficUpdated = DateTime.UtcNow; }
+                Changed();
+            });
+        }
+
         if (live.IsOn("history") && _historyDay != DateTime.Today.ToString("yyyyMMdd") && now - _historyTriedAt > TimeSpan.FromMinutes(30))
         {
             _historyTriedAt = now;
@@ -349,6 +363,88 @@ public sealed class LiveData
     }
 
     // ---------- weather (api.weather.gov) ----------
+
+    // ---------- traffic (TomTom) ----------
+    string _trafficKey = "";
+    DateTime _trafficAt, _trafficUpdated;
+    List<TrafficItem>? _traffic;
+
+    /// <summary>Map scale for the Traffic card: zoom 11 with 512-pixel tiles, about 38 meters a pixel, so a 1920×1080 card
+    /// covers a metro area. Keep in step with live.html.</summary>
+    public const int TrafficZoom = 11;
+    public const double TrafficHomeX = 0.32;   // home sits a third of the way across; the list is on the right
+
+    /// <summary>The visible map area (west, south, east, north) of the Traffic card: the left part, beside the list.</summary>
+    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon)
+    {
+        const double R = 6378137;
+        double res = 2 * Math.PI * R / (512 * Math.Pow(2, TrafficZoom));
+        double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
+        double left = x - 1920 * TrafficHomeX * res, right = x + 1920 * (0.64 - TrafficHomeX) * res;
+        double top = y + 540 * res, bottom = y - 540 * res * 0.82;   // the scrolling message covers the bottom
+        static double Lon(double mx) => mx / R * 180 / Math.PI;
+        static double Lat(double my) => (2 * Math.Atan(Math.Exp(my / R)) - Math.PI / 2) * 180 / Math.PI;
+        return (Lon(left), Lat(bottom), Lon(right), Lat(top));
+    }
+
+    static string TrafficUrl(string key, (double W, double S, double E, double N) b)
+    {
+        string bbox = string.Join(",", new[] { b.W, b.S, b.E, b.N }.Select(v => v.ToString("F5", CultureInfo.InvariantCulture)));
+        string fields = "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay,roadNumbers,length}}}";
+        return $"https://api.tomtom.com/traffic/services/5/incidentDetails?key={Uri.EscapeDataString(key)}&bbox={bbox}" +
+               $"&fields={Uri.EscapeDataString(fields)}&language=en-US&timeValidityFilter=present";
+    }
+
+    /// <summary>Checks a TomTom key with one small request. Returns null if it works, or what went wrong.</summary>
+    public static async Task<string?> TestTrafficKey(string key, double lat, double lon)
+    {
+        try
+        {
+            using var resp = await Http.GetAsync(TrafficUrl(key, TrafficBox(lat, lon)));
+            if (resp.IsSuccessStatusCode) return null;
+            return (int)resp.StatusCode is 401 or 403 ? "TomTom didn't accept that key. Check it was copied whole." : $"TomTom answered with an error ({(int)resp.StatusCode}). Try again in a minute.";
+        }
+        catch { return "Couldn't reach TomTom right now. Try again in a minute."; }
+    }
+
+    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon)
+    {
+        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon)));
+        var list = new List<TrafficItem>();
+        foreach (var f in doc.RootElement.GetProperty("incidents").EnumerateArray())
+        {
+            if (!f.TryGetProperty("properties", out var p)) continue;
+            int icon = p.TryGetProperty("iconCategory", out var ic) && ic.TryGetInt32(out var i1) ? i1 : 0;
+            int mag = p.TryGetProperty("magnitudeOfDelay", out var mg) && mg.TryGetInt32(out var m1) ? m1 : 0;
+            int delay = p.TryGetProperty("delay", out var dl) && dl.ValueKind == JsonValueKind.Number ? (int)dl.GetDouble() : 0;
+            string kind = icon switch
+            {
+                1 => "Crash", 8 => "Road closed", 7 => "Lane closed", 6 => "Slow traffic", 9 => "Road work",
+                14 => "Stalled vehicle", 11 => "Flooding", 5 => "Ice", 3 => "Hazard", 2 => "Fog", _ => "",
+            };
+            if (kind == "") continue;
+            // Leave out the everyday noise: light slowdowns and long-running road work with no delay.
+            if (icon == 6 && mag < 2 && delay < 180) continue;
+            if (icon is 9 or 7 && mag < 2 && delay < 180) continue;
+            string desc = p.TryGetProperty("events", out var ev) && ev.ValueKind == JsonValueKind.Array && ev.GetArrayLength() > 0
+                ? ev[0].TryGetProperty("description", out var de) ? de.GetString() ?? "" : "" : "";
+            string road = p.TryGetProperty("roadNumbers", out var rn) && rn.ValueKind == JsonValueKind.Array
+                ? string.Join(" / ", rn.EnumerateArray().Select(r => r.GetString()).Where(r => !string.IsNullOrEmpty(r)).Take(2)) : "";
+            string from = p.TryGetProperty("from", out var fr) ? fr.GetString() ?? "" : "";
+            string to = p.TryGetProperty("to", out var tt) ? tt.GetString() ?? "" : "";
+            // A point for the map: the middle of the affected stretch.
+            double? plat = null, plon = null;
+            if (f.TryGetProperty("geometry", out var g) && g.TryGetProperty("coordinates", out var c))
+            {
+                var pt = c.ValueKind == JsonValueKind.Array && c.GetArrayLength() > 0 && c[0].ValueKind == JsonValueKind.Array ? c[c.GetArrayLength() / 2] : c;
+                if (pt.ValueKind == JsonValueKind.Array && pt.GetArrayLength() >= 2) { plon = pt[0].GetDouble(); plat = pt[1].GetDouble(); }
+            }
+            int rank = icon switch { 8 => 3000, 1 => 2000, 14 or 11 or 5 or 3 => 1000, _ => 0 } + mag * 200 + Math.Min(delay, 3600) / 6;
+            list.Add(new TrafficItem { Kind = kind, Icon = icon, Severity = mag, DelayMinutes = (int)Math.Round(delay / 60.0), Road = road, Description = desc, From = from, To = to, Lat = plat, Lon = plon, Rank = rank });
+        }
+        // The same crash can be reported on both sides of a road; keep one.
+        return list.OrderByDescending(t => t.Rank).GroupBy(t => (t.Kind, t.Road, t.From, t.To)).Select(g => g.First()).Take(6).ToList();
+    }
 
     async Task<JsonDocument> GetJson(string url)
     {
@@ -764,6 +860,7 @@ public sealed class LiveData
                 font = live.Font,
                 mapPlaces = _mapPlaces,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
+                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, zoom = TrafficZoom, homeX = TrafficHomeX, updated = _trafficUpdated, items = _traffic } : null,
                 gameOn = _games.Any(g => g.State == "in"),
                 markets = _indices,
                 stocks = _stocks,
@@ -805,6 +902,7 @@ public sealed class LiveData
     public bool HasNews { get { var l = _store.Snapshot().Live; lock (_gate) return _news.Any(h => !l.IsBlocked(h.Title, h.Summary)); } }
     public bool HasLocalNews { get { var l = _store.Snapshot().Live; lock (_gate) return _localNews.Any(h => !l.IsBlocked(h.Title, h.Summary)); } }
     public bool HasWeather { get { lock (_gate) return _weather != null; } }
+    public bool HasTraffic { get { lock (_gate) return _traffic != null; } }
     public bool HasHistory { get { lock (_gate) return _history.Count > 0 && _historyDay == DateTime.Today.ToString("yyyyMMdd"); } }
     public bool HasMarkets { get { lock (_gate) return _indices.Count > 0; } }
     public bool HasStocks { get { lock (_gate) return _stocks.Count > 0; } }
@@ -852,6 +950,21 @@ public sealed class MapPlace
     public double Lat { get; set; }
     public double Lon { get; set; }
     public double Area { get; set; }
+}
+
+public sealed class TrafficItem
+{
+    public string Kind { get; set; } = "";
+    public int Icon { get; set; }
+    public int Severity { get; set; }
+    public int DelayMinutes { get; set; }
+    public string Road { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+    public double? Lat { get; set; }
+    public double? Lon { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public int Rank { get; set; }
 }
 
 public sealed class HistoryItem

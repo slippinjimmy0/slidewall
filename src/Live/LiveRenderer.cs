@@ -63,6 +63,7 @@ public sealed class LiveRenderer
                 "radar" => live.Lat is > 24 and < 50 && live.Lon is > -126 and < -66   // NOAA radar covers the lower 48
                            && (!live.RadarOnlyWhenWeather || _data.RadarHasWeather),
                 "history" => _data.HasHistory,
+                "traffic" => _data.HasTraffic,
                 "markets" => _data.HasMarkets,
                 "stocks" => _data.HasStocks,
                 "alerts" => _data.HasAlerts,

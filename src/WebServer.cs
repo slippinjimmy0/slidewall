@@ -577,6 +577,25 @@ public static class WebServer
             catch { return Results.BadRequest(new { error = "Couldn't check that symbol right now. Try again in a minute." }); }
         });
 
+        // Traffic key: checked with TomTom before it's saved, so a typo doesn't leave the card silently blank.
+        app.MapPost("/api/live/traffickey", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            string key = body.TryGetProperty("key", out var v) ? (v.GetString() ?? "").Trim() : "";
+            var s0 = store.Snapshot().Live;
+            if (key != "")
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(key, @"^[A-Za-z0-9_\-]{16,64}$")) return Results.BadRequest(new { error = "That doesn't look like a TomTom key (it's a long string of letters and numbers)." });
+                if (s0.Lat is not double la || s0.Lon is not double lo) return Results.BadRequest(new { error = "Set the zip code first (under Location)." });
+                var problem = await LiveData.TestTrafficKey(key, la, lo);
+                if (problem != null) return Results.BadRequest(new { error = problem });
+            }
+            store.Update(st => { st.Live.TrafficKey = key; if (key != "") st.Live.Cards["traffic"] = true; });
+            Log.Info(key == "" ? "Traffic key removed" : "Traffic key saved; Traffic card turned on");
+            liveData.Kick();
+            return Results.Ok(new { ok = true });
+        });
+
         app.MapGet("/live/", () => Results.Content(DevFile("live.html") ?? liveHtml, "text/html; charset=utf-8"));
 
         // Weather icon sets for the cards (built in, so nothing is fetched from elsewhere).

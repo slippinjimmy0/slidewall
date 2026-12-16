@@ -89,6 +89,8 @@ public sealed class LiveSettings
     public bool NewsSummaries { get; set; } = true;
     /// <summary>Words or phrases that keep a story off the news cards (checked in the headline and summary).</summary>
     public List<string> NewsBlocked { get; set; } = new();
+    /// <summary>Free TomTom developer key for the Traffic card (traffic speeds and incidents). Empty = no Traffic card.</summary>
+    public string TrafficKey { get; set; } = "";
 
     /// <summary>True if the story mentions a blocked word (whole words; "crash" also catches crashes, crashed, crashing).</summary>
     public bool IsBlocked(string title, string summary)
@@ -192,6 +194,7 @@ public static class LiveCards
         new("markets", "Markets", "S&P 500, Dow and Nasdaq for the day (about 15 minutes delayed)", true),
         new("stocks", "Stocks", "The stock tickers you pick below (about 15 minutes delayed)", true),
         new("quote", "Quote of the day", "A new quote every day", true),
+        new("traffic", "Traffic", "Traffic speeds, crashes and closures around you (needs a free TomTom key)", false),
         new("history", "On this day", "A few things that happened on today's date (from Wikipedia)", true),
         new("countdowns", "Countdowns", "Days left until the events you add", false),
         new("celebrations", "Birthdays & anniversaries", "Shows during the week of each one", false),
