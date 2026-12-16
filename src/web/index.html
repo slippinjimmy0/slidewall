@@ -1052,7 +1052,9 @@ function renderLive() {
     ${sec('traffic', 'Traffic', L.trafficKey ? ['traffic'] : [], L.trafficKey ? 'TomTom key added' : '<span class="warn">Needs a free TomTom key</span>', `
       ${L.trafficKey ? `<p class="hint">The Traffic card shows live speeds on the roads around ${L.place ? esc(L.place) : 'you'} and up to 6 crashes, closures and slowdowns, updated every 5 minutes.</p>
         <div class="row"><span>Key: <code>${esc(L.trafficKey.slice(0, 4))}…${esc(L.trafficKey.slice(-4))}</code></span>
-          <button class="btn small" id="liveTrafficDel">Remove key</button> ${peek('/live/?card=traffic')}</div>`
+          <button class="btn small" id="liveTrafficDel">Remove key</button> ${peek('/live/?card=traffic')}</div>
+        <div class="row">Map ${pickList('liveTrafArea', [['metro','Whole metro area (default)'],['close','Closer in']], L.trafficArea || 'metro')}
+          Color ${pickList('liveTrafRoads', [['all','Every main road by speed (default)'],['slow','Only roads slower than normal']], L.trafficRoads || 'all')}</div>`
       : `<p class="hint">Traffic data comes from TomTom, which needs a free key (no credit card). It takes about two minutes:</p>
         <ol class="hint" style="margin:0;padding-left:20px;line-height:1.6">
           <li>Go to <a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">developer.tomtom.com</a> and create a free account.</li>
@@ -1252,7 +1254,7 @@ $('#liveBody').addEventListener('change', async e => {
     } catch (err) { toast(err.message); }
     return;
   }
-  const simple = { liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
+  const simple = { liveTrafArea: ['trafficArea', v => v, 'Traffic map area changed'], liveTrafRoads: ['trafficRoads', v => v, 'Traffic road colors changed'], liveNight: ['nightTheme', v => v, 'Night theme saved'], liveBg: ['background', v => v, 'Background changed'], liveTs: ['textSize', v => v, 'Text size changed'],
     liveFace: ['clockFace', v => v, 'Clock changed'], liveH24: ['clock24', v => v === '1', 'Clock changed'], liveTickStyle: ['tickerStyle', v => v, 'Message look changed'],
     liveTickSize: ['tickerSize', v => v, 'Message size changed'], liveTickSpeed: ['tickerSpeed', v => v, 'Message speed changed'] };
   if (simple[t.id]) { const [k, conv, msg] = simple[t.id]; L[k] = conv(t.value); return saveLive(msg); }

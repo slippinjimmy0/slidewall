@@ -691,6 +691,8 @@ public static class WebServer
                 l.AlertTakeover = incoming.AlertTakeover;
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
                 l.NewsSummaries = incoming.NewsSummaries;
+                l.TrafficArea = incoming.TrafficArea == "close" ? "close" : "metro";
+                l.TrafficRoads = incoming.TrafficRoads == "slow" ? "slow" : "all";
                 l.NewsBlocked = (incoming.NewsBlocked ?? new()).Select(w => (w ?? "").Trim()).Where(w => w.Length is > 1 and <= 60)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
                 l.RadarOnlyWhenWeather = incoming.RadarOnlyWhenWeather;

@@ -670,12 +670,12 @@ const cards = {
   // incidents numbered on the map and listed beside it. ?sample=1 shows made-up incidents on the plain map.
   traffic() {
     const sample = params.has('sample') && data.lat != null;
-    const T = data.traffic || (sample ? { zoom: 11, homeX: .32, items: SAMPLE_TRAFFIC() } : null);
+    const T = data.traffic || (sample ? { zoom: data.trafficZoom || 10, homeX: .32, homeY: .47, items: SAMPLE_TRAFFIC() } : null);
     if (!T || data.lat == null) return null;
     const R = 6378137, world = 512 * 2 ** T.zoom, W = 1920, H = 1080;
     const gx = lon => (lon + 180) / 360 * world;
     const gy = lat => (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2 * world;
-    const left = gx(data.lon) - W * T.homeX, top = gy(data.lat) - H / 2;
+    const hy = T.homeY || .5, left = gx(data.lon) - W * T.homeX, top = gy(data.lat) - H * hy;
     const pct = (v, of) => (v / of * 100).toFixed(3) + '%';
     let map;
     if (T.key) {
@@ -685,22 +685,24 @@ const cards = {
         for (let tx = Math.floor(left / 512); tx * 512 < left + W; tx++) {
           const x = ((tx % n) + n) % n, pos = `left:${pct(tx * 512 - left, W)};top:${pct(ty * 512 - top, H)}`;
           tiles.push(`<img class="base" style="${pos}" src="https://api.tomtom.com/map/1/tile/basic/${dark ? 'night' : 'main'}/${z}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`,
-                     `<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${dark ? 'relative0-dark' : 'relative0'}/${z}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
+                     `<img class="flow" style="${pos}" src="https://api.tomtom.com/traffic/map/4/tile/flow/${T.roads === 'slow' ? (dark ? 'relative-delay-dark' : 'relative-delay') : (dark ? 'relative0-dark' : 'relative0')}/${z}/${x}/${ty}.png?key=${k}&tileSize=512" alt="">`);
         }
       map = `<div class="tiles">${tiles.join('')}</div>`;
     } else {
       // Example only: the plain outline map, same area.
       const res = 2 * Math.PI * R / world, x = data.lon * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + data.lat * Math.PI / 360)) * R;
       const cx = x + (W / 2 - W * T.homeX) * res;
-      map = `<img class="plainmap" src="${radarMapUrl([cx - W / 2 * res, y - H / 2 * res, cx + W / 2 * res, y + H / 2 * res].map(v => v.toFixed(0)).join(','), W, H)}" alt="">`;
+      const cy = y + (hy - .5) * H * res;
+      map = `<img class="plainmap" src="${radarMapUrl([cx - W / 2 * res, cy - H / 2 * res, cx + W / 2 * res, cy + H / 2 * res].map(v => v.toFixed(0)).join(','), W, H)}" alt="">`;
     }
     const items = T.items || [];
     const cls = t => t.icon === 8 ? 'closed' : t.severity >= 3 ? 's3' : '';
     const pins = items.map((t, i) => {
       if (t.lat == null) return '';
       const px = gx(t.lon) - left, py = gy(t.lat) - top;
-      if (px < 30 || px > W * .62 || py < H * .16 || py > H * .86) return '';   // off the visible map
-      return `<div class="tpin ${cls(t)}" style="left:${pct(px, W)};top:${pct(py, H)}">${i + 1}</div>`;
+      if (px < -10 || px > W * .64 || py < H * .12 || py > H * .88) return '';   // off the visible map
+      const cx = Math.min(Math.max(px, 26), W * .62), cy = Math.min(Math.max(py, H * .16), H * .86);   // keep edge pins fully on screen
+      return `<div class="tpin ${cls(t)}" style="left:${pct(cx, W)};top:${pct(cy, H)}">${i + 1}</div>`;
     }).join('');
     const where = t => [t.from, t.to].filter(Boolean).length === 2 ? `${t.from} to ${t.to}` : (t.from || t.to || '');
     const list = items.length ? `<div class="tlist">${items.map((t, i) => `<div class="it"><span class="n ${cls(t)}">${i + 1}</span>
@@ -709,7 +711,7 @@ const cards = {
       : `<div class="clear">No crashes or closures<small>Colors on the map show how traffic is moving.</small></div>`;
     const updated = T.updated ? 'Updated ' + fmtTime(new Date(T.updated)) + ' · TomTom' : 'TomTom';
     return `<div class="card traffic">${map}
-      <div class="home" style="left:${pct(W * T.homeX, W)};top:50%"></div>${pins}
+      <div class="home" style="left:${pct(W * T.homeX, W)};top:${(hy * 100).toFixed(2)}%"></div>${pins}
       <div class="over">${header('Traffic', sample && !data.traffic ? 'Example' : updated)}</div>
       ${sample && !data.traffic ? '<div class="sample">EXAMPLE · NOT REAL TRAFFIC</div>' : ''}
       <div class="panel">${list}</div>

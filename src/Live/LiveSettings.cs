@@ -91,6 +91,11 @@ public sealed class LiveSettings
     public List<string> NewsBlocked { get; set; } = new();
     /// <summary>Free TomTom developer key for the Traffic card (traffic speeds and incidents). Empty = no Traffic card.</summary>
     public string TrafficKey { get; set; } = "";
+    /// <summary>"metro" (zoom 10, about 90 × 60 miles of map: a whole metro area) or "close" (zoom 11, half that).</summary>
+    public string TrafficArea { get; set; } = "metro";
+    /// <summary>"all" colors every main road by speed; "slow" colors only the roads slower than normal.</summary>
+    public string TrafficRoads { get; set; } = "all";
+    public int TrafficZoom => TrafficArea == "close" ? 11 : 10;
 
     /// <summary>True if the story mentions a blocked word (whole words; "crash" also catches crashes, crashed, crashing).</summary>
     public bool IsBlocked(string title, string summary)

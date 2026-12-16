@@ -126,14 +126,14 @@ public sealed class LiveData
         }
 
         // Traffic: crashes, closures and slowdowns, every 5 minutes while the card is on.
-        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc : "";
+        string trafficKey = live.IsOn("traffic") && live.TrafficKey != "" && loc != "" ? live.TrafficKey + "|" + loc + "|" + live.TrafficZoom : "";
         if (trafficKey != _trafficKey) { _trafficKey = trafficKey; _trafficAt = default; lock (_gate) _traffic = null; Changed(); }
         if (trafficKey != "" && now - _trafficAt > TimeSpan.FromMinutes(5))
         {
             _trafficAt = now;
             await Try("traffic", async () =>
             {
-                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value);
+                var list = await FetchTraffic(live.TrafficKey, live.Lat!.Value, live.Lon!.Value, live.TrafficZoom);
                 lock (_gate) { _traffic = list; _trafficUpdated = DateTime.UtcNow; }
                 Changed();
             });
@@ -369,19 +369,19 @@ public sealed class LiveData
     DateTime _trafficAt, _trafficUpdated;
     List<TrafficItem>? _traffic;
 
-    /// <summary>Map scale for the Traffic card: zoom 11 with 512-pixel tiles, about 38 meters a pixel, so a 1920×1080 card
-    /// covers a metro area. Keep in step with live.html.</summary>
-    public const int TrafficZoom = 11;
-    public const double TrafficHomeX = 0.32;   // home sits a third of the way across; the list is on the right
+    /// <summary>The Traffic card's map uses 512-pixel tiles at zoom 10 (about 76 meters a pixel: a whole metro area on a
+    /// 1920×1080 card) or 11 (closer in), set on the control page. Keep in step with live.html.</summary>
+    public const double TrafficHomeX = 0.32;
+    public const double TrafficHomeY = 0.47;   // a little above the middle: the scrolling message covers the bottom   // home sits a third of the way across; the list is on the right
 
     /// <summary>The visible map area (west, south, east, north) of the Traffic card: the left part, beside the list.</summary>
-    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon)
+    public static (double W, double S, double E, double N) TrafficBox(double lat, double lon, int zoom)
     {
         const double R = 6378137;
-        double res = 2 * Math.PI * R / (512 * Math.Pow(2, TrafficZoom));
+        double res = 2 * Math.PI * R / (512 * Math.Pow(2, zoom));
         double x = lon * Math.PI / 180 * R, y = Math.Log(Math.Tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
         double left = x - 1920 * TrafficHomeX * res, right = x + 1920 * (0.64 - TrafficHomeX) * res;
-        double top = y + 540 * res, bottom = y - 540 * res * 0.82;   // the scrolling message covers the bottom
+        double top = y + 1080 * TrafficHomeY * res, bottom = y - 1080 * (0.91 - TrafficHomeY) * res;   // down to the scrolling message
         static double Lon(double mx) => mx / R * 180 / Math.PI;
         static double Lat(double my) => (2 * Math.Atan(Math.Exp(my / R)) - Math.PI / 2) * 180 / Math.PI;
         return (Lon(left), Lat(bottom), Lon(right), Lat(top));
@@ -400,16 +400,16 @@ public sealed class LiveData
     {
         try
         {
-            using var resp = await Http.GetAsync(TrafficUrl(key, TrafficBox(lat, lon)));
+            using var resp = await Http.GetAsync(TrafficUrl(key, TrafficBox(lat, lon, 11)));
             if (resp.IsSuccessStatusCode) return null;
             return (int)resp.StatusCode is 401 or 403 ? "TomTom didn't accept that key. Check it was copied whole." : $"TomTom answered with an error ({(int)resp.StatusCode}). Try again in a minute.";
         }
         catch { return "Couldn't reach TomTom right now. Try again in a minute."; }
     }
 
-    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon)
+    async Task<List<TrafficItem>> FetchTraffic(string key, double lat, double lon, int zoom)
     {
-        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon)));
+        using var doc = await GetJson(TrafficUrl(key, TrafficBox(lat, lon, zoom)));
         var list = new List<TrafficItem>();
         foreach (var f in doc.RootElement.GetProperty("incidents").EnumerateArray())
         {
@@ -439,7 +439,10 @@ public sealed class LiveData
                 var pt = c.ValueKind == JsonValueKind.Array && c.GetArrayLength() > 0 && c[0].ValueKind == JsonValueKind.Array ? c[c.GetArrayLength() / 2] : c;
                 if (pt.ValueKind == JsonValueKind.Array && pt.GetArrayLength() >= 2) { plon = pt[0].GetDouble(); plat = pt[1].GetDouble(); }
             }
-            int rank = icon switch { 8 => 3000, 1 => 2000, 14 or 11 or 5 or 3 => 1000, _ => 0 } + mag * 200 + Math.Min(delay, 3600) / 6;
+            // Crashes first, then closures of numbered roads (highways), then anything causing real delays.
+            // A side-street closure with no delay goes to the bottom.
+            int rank = icon switch { 1 => 3000, 8 when road != "" => 2500, 14 or 11 or 5 or 3 => 1000, 8 => 0, _ => 0 } + mag * 200 + Math.Min(delay, 3600) / 6
+                       - (icon == 8 && road == "" && delay < 120 ? 900 : 0);
             list.Add(new TrafficItem { Kind = kind, Icon = icon, Severity = mag, DelayMinutes = (int)Math.Round(delay / 60.0), Road = road, Description = desc, From = from, To = to, Lat = plat, Lon = plon, Rank = rank });
         }
         // The same crash can be reported on both sides of a road; keep one.
@@ -860,7 +863,8 @@ public sealed class LiveData
                 font = live.Font,
                 mapPlaces = _mapPlaces,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
-                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, zoom = TrafficZoom, homeX = TrafficHomeX, updated = _trafficUpdated, items = _traffic } : null,
+                traffic = live.TrafficKey != "" && _traffic != null ? new { key = live.TrafficKey, zoom = live.TrafficZoom, roads = live.TrafficRoads, homeX = TrafficHomeX, homeY = TrafficHomeY, updated = _trafficUpdated, items = _traffic } : null,
+                trafficZoom = live.TrafficZoom,
                 gameOn = _games.Any(g => g.State == "in"),
                 markets = _indices,
                 stocks = _stocks,
