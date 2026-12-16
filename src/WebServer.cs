@@ -748,6 +748,7 @@ public static class WebServer
                 l.LocalNews = incoming.LocalNews.Where(f => Uri.TryCreate(f.Url, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http"))
                     .Select(f => new NewsFeed { Url = f.Url.Trim(), Name = string.IsNullOrWhiteSpace(f.Name) ? new Uri(f.Url).Host.Replace("www.", "") : f.Name.Trim() })
                     .Take(6).ToList();
+                l.LocalNewsFocus = incoming.LocalNewsFocus is "only" or "all" ? incoming.LocalNewsFocus : "first";
                 l.BuiltInQuotes = incoming.BuiltInQuotes;
                 l.MyQuotes = incoming.MyQuotes.Select(q => q.Trim()).Where(q => q != "").Take(200).ToList();
                 l.Countdowns = incoming.Countdowns.Where(c => c.Title.Trim() != "" && DateTime.TryParse(c.Date, out _)).Take(30).ToList();

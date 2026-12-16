@@ -68,6 +68,9 @@ public sealed class LiveSettings
 
     public List<FollowedTeam> Teams { get; set; } = new();
     public List<NewsFeed> LocalNews { get; set; } = new();
+    /// <summary>Stories on the local sites that aren't about the area (most local TV sites mix in national news):
+    /// "first" puts the local ones first, "only" leaves the others out, "all" mixes everything as it comes.</summary>
+    public string LocalNewsFocus { get; set; } = "first";
 
     public bool BuiltInQuotes { get; set; } = true;
     /// <summary>One per line: "Quote — Author" (the author part is optional).</summary>

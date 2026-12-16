@@ -162,7 +162,7 @@ public sealed class LiveData
             if (wantWeather && now - _weatherAt > TimeSpan.FromMinutes(10)) await Try("weather", async () => { await FetchWeather(loc); _weatherAt = now; });
         }
 
-        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url).Concat(live.NationalSources));
+        string feeds = string.Join("|", live.LocalNews.Select(f => f.Url).Concat(live.NationalSources)) + "|" + live.LocalNewsFocus + "|" + live.Place + "|" + live.IsOn("news") + live.IsOn("localnews");
         if (feeds != _feedsKey) { _feedsKey = feeds; _newsAt = default; }
         if ((live.IsOn("news") || live.IsOn("localnews")) && now - _newsAt > TimeSpan.FromMinutes(15))
         {
@@ -748,47 +748,104 @@ public sealed class LiveData
     {
         var s = _store.Snapshot().Live;
         var national = NationalNews.All.Where(n => s.NationalSources.Contains(n.Key)).Select(n => (n.Url, n.Name)).ToList();
-        if (s.IsOn("news") && national.Count > 0)
+        bool wantNational = s.IsOn("news") && national.Count > 0, wantLocal = s.IsOn("localnews") && s.LocalNews.Count > 0;
+        var natTask = wantNational ? ReadAll(national) : Task.FromResult(new List<List<Headline>>());
+        var locTask = wantLocal ? ReadAll(s.LocalNews.Select(f => (f.Url, f.Name)).ToList()) : Task.FromResult(new List<List<Headline>>());
+        var natLists = await natTask; var locLists = await locTask;
+        // One pool, so "the same story" is judged the same way on both cards.
+        var matcher = new StoryMatcher(natLists.Concat(locLists).SelectMany(l => l));
+
+        if (wantNational)
         {
-            var mixed = await ReadMany(national);
+            var mixed = Mix(natLists, matcher, new());
             if (mixed.Count > 0) { lock (_gate) _news = mixed; Changed(); }
         }
         else lock (_gate) _news = new();
-        if (s.IsOn("localnews") && s.LocalNews.Count > 0)
+
+        if (wantLocal)
         {
-            var mixed = await ReadMany(s.LocalNews.Select(f => (f.Url, f.Name)).ToList());
-            if (mixed.Count > 0) { lock (_gate) _localNews = mixed; Changed(); }
+            // Leave out what the National card already shows, then put the stories about this area first.
+            List<Headline> shown;
+            lock (_gate) shown = wantNational ? _news.Where(h => !s.IsBlocked(h.Title, h.Summary)).Take(7).ToList() : new();
+            var mixed = Mix(locLists, matcher, shown, 40);
+            if (s.LocalNewsFocus != "all")
+            {
+                var words = await LocalWordsFor(s);
+                var local = mixed.Where(words.IsLocal).ToList();
+                mixed = s.LocalNewsFocus == "only" ? local : local.Concat(mixed.Where(h => !local.Contains(h))).ToList();
+            }
+            mixed = mixed.Take(24).ToList();
+            if (mixed.Count > 0 || locLists.Count > 0) { lock (_gate) _localNews = mixed; Changed(); }
         }
         else lock (_gate) _localNews = new();
     }
 
-    /// <summary>Reads several feeds and mixes them: newest first, no one source taking over, the same story only once.</summary>
-    static async Task<List<Headline>> ReadMany(List<(string Url, string Name)> feeds)
+    static async Task<List<List<Headline>>> ReadAll(List<(string Url, string Name)> feeds)
     {
         var tasks = feeds.Select(async f =>
         {
             try { return await ReadFeed(f.Url, f.Name); }
             catch (Exception ex) { Log.Info($"WARN Live info: couldn't read the news feed {f.Url} ({ex.Message})"); return new List<Headline>(); }
         }).ToList();
-        var lists = (await Task.WhenAll(tasks)).Where(l => l.Count > 0).ToList();
+        return (await Task.WhenAll(tasks)).Where(l => l.Count > 0).ToList();
+    }
+
+    /// <summary>Mixes several feeds: newest first, no one source taking over, and the same story only once (even when
+    /// two sources word it differently), leaving out stories that match any in <paramref name="skip"/>.</summary>
+    static List<Headline> Mix(List<List<Headline>> lists, StoryMatcher matcher, List<Headline> skip, int max = 24)
+    {
         if (lists.Count == 0) return new();
         // Take turns: each source's newest headline, then each one's second, and so on, so every
-        // source shows up on the card (it fits about 6). The same story from two sources shows once.
+        // source shows up on the card (it fits about 6).
         var queues = lists.Select(l => new Queue<Headline>(l.OrderByDescending(h => h.Published ?? DateTimeOffset.MinValue)))
             .OrderByDescending(q => q.Peek().Published ?? DateTimeOffset.MinValue).ToList();
-        var seen = new HashSet<string>();
         var mixed = new List<Headline>();
-        while (mixed.Count < 12 && queues.Any(q => q.Count > 0))
+        while (mixed.Count < max && queues.Any(q => q.Count > 0))
             foreach (var q in queues)
             {
                 while (q.Count > 0)
                 {
                     var h = q.Dequeue();
-                    if (seen.Add(Regex.Replace(h.Title.ToLowerInvariant(), "[^a-z0-9]", ""))) { mixed.Add(h); break; }
+                    if (!mixed.Any(m => matcher.Same(m, h)) && !skip.Any(m => matcher.Same(m, h))) { mixed.Add(h); break; }
                 }
-                if (mixed.Count >= 24) break;   // extra, so the cards stay full after blocked words are taken out
+                if (mixed.Count >= max) break;   // extra, so the cards stay full after blocked words are taken out
             }
         return mixed;
+    }
+
+    // Towns and counties of the home state, for telling local stories from national ones (fetched once per state).
+    string _stateKey = "", _stateTriedKey = "";
+    DateTime _stateTriedAt;
+    List<(string Name, double Pop)> _stateTowns = new();
+    List<string> _stateCounties = new();
+
+    async Task<LocalWords> LocalWordsFor(LiveSettings s)
+    {
+        var abbr = Regex.Match(s.Place ?? "", @",\s*([A-Za-z]{2})\s*$").Groups[1].Value;
+        var st = UsStates.Find(abbr);
+        string key = st?.Fips ?? "";
+        if (key != "" && key != _stateKey && (key != _stateTriedKey || DateTime.UtcNow - _stateTriedAt > TimeSpan.FromMinutes(3)))
+        {
+            _stateTriedKey = key; _stateTriedAt = DateTime.UtcNow;
+            try
+            {
+                const string Tiger = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/";
+                string where = Uri.EscapeDataString($"STATE='{key}'");
+                using var towns = JsonDocument.Parse(await SlowHttp.GetStringAsync(Tiger + $"tigerWMS_Census2020/MapServer/26/query?where={where}&outFields=BASENAME,POP100&resultRecordCount=3000&returnGeometry=false&f=json"));
+                using var counties = JsonDocument.Parse(await SlowHttp.GetStringAsync(Tiger + $"tigerWMS_Current/MapServer/82/query?where={where}&outFields=BASENAME&resultRecordCount=500&returnGeometry=false&f=json"));
+                _stateTowns = towns.RootElement.GetProperty("features").EnumerateArray().Select(f => f.GetProperty("attributes"))
+                    .Select(a => (a.GetProperty("BASENAME").GetString() ?? "", a.TryGetProperty("POP100", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetDouble() : 0))
+                    .Where(t => t.Item1 != "").ToList();
+                _stateCounties = counties.RootElement.GetProperty("features").EnumerateArray()
+                    .Select(f => f.GetProperty("attributes").GetProperty("BASENAME").GetString() ?? "").Where(n => n != "").ToList();
+                _stateKey = key;
+                Log.Info($"Live info: {_stateTowns.Count} towns and {_stateCounties.Count} counties for sorting local news");
+            }
+            catch (Exception ex) { Log.Info($"WARN Live info: couldn't get the state's town names for local news ({ex.Message})"); }
+        }
+        var storeCities = s.Places.Select(p => p.Address.Split(',')).Where(parts => parts.Length >= 3).Select(parts => parts[^2].Trim());
+        return key == _stateKey ? new LocalWords(s.Place ?? "", _stateTowns, _stateCounties, storeCities)
+                                : new LocalWords(s.Place ?? "", Array.Empty<(string, double)>(), Array.Empty<string>(), storeCities);
     }
 
     static async Task<List<Headline>> ReadFeed(string url, string source)
@@ -802,12 +859,14 @@ public sealed class LiveData
         foreach (var item in doc.Descendants("item"))
         {
             var title = Clean(item.Element("title")?.Value);
-            list.Add(new Headline { Title = title, Summary = Summary(item.Element("description")?.Value, title), Source = source, Published = ParseDate(item.Element("pubDate")?.Value) });
+            list.Add(new Headline { Title = title, Summary = Summary(item.Element("description")?.Value, title), Source = source, Published = ParseDate(item.Element("pubDate")?.Value),
+                                    Link = item.Element("link")?.Value.Trim() ?? "", Tags = item.Elements("category").Select(c => Clean(c.Value)).Where(c => c != "").ToList() });
         }
         foreach (var entry in doc.Descendants(atom + "entry"))
         {
             var title = Clean(entry.Element(atom + "title")?.Value);
-            list.Add(new Headline { Title = title, Summary = Summary((entry.Element(atom + "summary") ?? entry.Element(atom + "content"))?.Value, title), Source = source, Published = ParseDate(entry.Element(atom + "updated")?.Value ?? entry.Element(atom + "published")?.Value) });
+            list.Add(new Headline { Title = title, Summary = Summary((entry.Element(atom + "summary") ?? entry.Element(atom + "content"))?.Value, title), Source = source, Published = ParseDate(entry.Element(atom + "updated")?.Value ?? entry.Element(atom + "published")?.Value),
+                                    Link = (string?)entry.Element(atom + "link")?.Attribute("href") ?? "", Tags = entry.Elements(atom + "category").Select(c => (string?)c.Attribute("term") ?? "").Where(c => c != "").ToList() });
         }
         return list.Where(h => h.Title != "").Take(15).ToList();
     }
@@ -1201,6 +1260,9 @@ public sealed class Headline
     public string Summary { get; set; } = "";
     public string Source { get; set; } = "";
     public DateTimeOffset? Published { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string Link { get; set; } = "";
+    /// <summary>The feed's own sections for the story (some local TV sites file stories under Local or National).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public List<string> Tags { get; set; } = new();
 }
 
 public sealed class GameInfo
