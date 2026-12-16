@@ -30,7 +30,7 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 - "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
 
-Everything is set under **Live info screen** on the web page: zip code, which cards, seconds per card, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog.
+Everything is set under **Live info screen** on the web page: zip code, which cards, seconds per card, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
 
 Two extras work on every screen, not just Live info ones:
 

@@ -480,6 +480,23 @@ public static class WebServer
         // ---------- live info ----------
 
         app.MapGet("/live/", () => Results.Content(DevFile("live.html") ?? liveHtml, "text/html; charset=utf-8"));
+
+        // Weather icon sets for the cards (built in, so nothing is fetched from elsewhere).
+        var icons = Assembly.GetExecutingAssembly().GetManifestResourceNames()
+            .Where(n => n.StartsWith("icons"))
+            .ToDictionary(n => n.Replace('\\', '/').ToLowerInvariant(), n =>
+            {
+                using var st = Assembly.GetExecutingAssembly().GetManifestResourceStream(n)!;
+                using var ms = new MemoryStream();
+                st.CopyTo(ms);
+                return ms.ToArray();
+            });
+        app.MapGet("/live/icons/{pack}/{file}", (string pack, string file, HttpContext ctx) =>
+        {
+            if (!icons.TryGetValue($"icons/{pack}/{file}".ToLowerInvariant(), out var bytes)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "public, max-age=86400";
+            return Results.File(bytes, file.EndsWith(".svg") ? "image/svg+xml" : "image/png");
+        });
         app.MapGet("/live/data", () => Results.Json(liveData.Snapshot()));
 
         app.MapGet("/api/live", () =>
@@ -523,6 +540,7 @@ public static class WebServer
                 l.TickerEverywhere = incoming.TickerEverywhere;
                 l.AlertTakeover = incoming.AlertTakeover;
                 l.WeatherBackgrounds = incoming.WeatherBackgrounds;
+                l.Icons = incoming.Icons is "meteocons" or "fluent" or "flat" ? incoming.Icons : "emoji";
             });
             liveData.Kick();
             return Results.Ok(new { ok = true });

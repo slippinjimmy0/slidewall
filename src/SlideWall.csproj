@@ -22,6 +22,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="web\index.html" LogicalName="index.html" />
     <EmbeddedResource Include="web\live.html" LogicalName="live.html" />
+    <EmbeddedResource Include="web\icons\**\*" LogicalName="icons/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

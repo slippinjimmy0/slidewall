@@ -167,6 +167,13 @@
   .wnow .sunmoon { display: flex; gap: 2.4vw; margin-top: 3vh; font-size: 1.6vw; color: var(--muted); }
   .wnow .sunmoon b { color: var(--ink); font-weight: 600; }
 
+  /* weather icon sets: sized in em so they follow each spot's emoji size */
+  .dropi { font-family: "Segoe UI Emoji", sans-serif; font-size: 1em; line-height: 1; }
+  .ico { display: inline-block; vertical-align: middle; width: 1.15em; height: 1.15em; object-fit: contain; }
+  .ico-meteocons { width: 1.6em; height: 1.6em; margin: -.22em; }
+  .ico-fluent { width: 1.08em; height: 1.08em; }
+  .ico-flat { width: 1.05em; height: 1.05em; background: var(--ink); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+
   /* radar */
   .radar { padding: 0; overflow: hidden; background: var(--bg1); }
   .radar img.map, .radar img.rain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -248,7 +255,7 @@ function moonPhase(date = new Date()) {
   const phases = [[1.85, '🌑', 'New moon'], [5.54, '🌒', 'Waxing crescent'], [9.23, '🌓', 'First quarter'], [12.92, '🌔', 'Waxing gibbous'],
     [16.61, '🌕', 'Full moon'], [20.3, '🌖', 'Waning gibbous'], [23.99, '🌗', 'Last quarter'], [27.68, '🌘', 'Waning crescent'], [99, '🌑', 'New moon']];
   const p = phases.find(x => age < x[0]);
-  return { emoji: p[1], name: p[2] };
+  return { emoji: p[1], name: p[2], key: 'moon-' + p[2].toLowerCase().replace(/ moon$/, '').replace(/ /g, '-') };
 }
 
 // ---------- formatting ----------
@@ -274,7 +281,69 @@ function whenGame(d) {
 }
 
 // NWS icon codes -> emoji
-function wxEmoji(code, isDay = true) {
+// ---------- weather icon sets (chosen on the control page; built into SlideWall under /live/icons) ----------
+const MOONS = ['new', 'waxing-crescent', 'first-quarter', 'waxing-gibbous', 'full', 'waning-gibbous', 'last-quarter', 'waning-crescent'];
+const PACKS = {
+  meteocons: Object.assign({
+    'clear-day': 'clear-day', 'clear-night': 'clear-night', 'partly-day': 'partly-cloudy-day', 'partly-night': 'partly-cloudy-night',
+    'mostly-day': 'overcast-day', 'mostly-night': 'overcast-night', overcast: 'overcast', rain: 'rain', 'showers-day': 'partly-cloudy-day-rain',
+    'showers-night': 'partly-cloudy-night-rain', storm: 'thunderstorms-rain', snow: 'snow', sleet: 'sleet', fog: 'fog', haze: 'haze', smoke: 'smoke',
+    dust: 'dust', wind: 'wind', hot: 'thermometer-warmer', cold: 'thermometer-colder', tornado: 'tornado', hurricane: 'hurricane',
+    drop: 'raindrop', sunrise: 'sunrise', sunset: 'sunset',
+  }, Object.fromEntries(MOONS.map(m => ['moon-' + m, 'moon-' + m])), { ext: 'svg' }),
+  fluent: Object.assign({
+    'clear-day': 'sun', 'clear-night': 'crescent_moon', 'partly-day': 'sun_behind_small_cloud', 'partly-night': 'cloud',
+    'mostly-day': 'sun_behind_large_cloud', 'mostly-night': 'cloud', overcast: 'cloud', rain: 'cloud_with_rain', 'showers-day': 'sun_behind_rain_cloud',
+    'showers-night': 'cloud_with_rain', storm: 'cloud_with_lightning_and_rain', snow: 'cloud_with_snow', sleet: 'ice', fog: 'fog', haze: 'fog',
+    smoke: 'fog', dust: 'fog', wind: 'wind_face', hot: 'hot_face', cold: 'cold_face', tornado: 'tornado', hurricane: 'cyclone',
+    drop: 'droplet', sunrise: 'sunrise', sunset: 'sunset',
+  }, Object.fromEntries(MOONS.map(m => ['moon-' + m, m.replace(/-/g, '_') + '_moon'])), { ext: 'png' }),
+  flat: Object.assign({
+    'clear-day': 'wi-day-sunny', 'clear-night': 'wi-night-clear', 'partly-day': 'wi-day-sunny-overcast', 'partly-night': 'wi-night-alt-partly-cloudy',
+    'mostly-day': 'wi-day-cloudy', 'mostly-night': 'wi-night-alt-cloudy', overcast: 'wi-cloudy', rain: 'wi-rain', 'showers-day': 'wi-day-showers',
+    'showers-night': 'wi-night-alt-showers', storm: 'wi-thunderstorm', snow: 'wi-snow', sleet: 'wi-sleet', fog: 'wi-fog', haze: 'wi-day-haze',
+    smoke: 'wi-smoke', dust: 'wi-dust', wind: 'wi-strong-wind', hot: 'wi-hot', cold: 'wi-snowflake-cold', tornado: 'wi-tornado', hurricane: 'wi-hurricane',
+    drop: 'wi-raindrop', sunrise: 'wi-sunrise', sunset: 'wi-sunset',
+    'moon-new': 'wi-moon-alt-new', 'moon-waxing-crescent': 'wi-moon-alt-waxing-crescent-3', 'moon-first-quarter': 'wi-moon-alt-first-quarter',
+    'moon-waxing-gibbous': 'wi-moon-alt-waxing-gibbous-3', 'moon-full': 'wi-moon-alt-full', 'moon-waning-gibbous': 'wi-moon-alt-waning-gibbous-3',
+    'moon-last-quarter': 'wi-moon-alt-third-quarter', 'moon-waning-crescent': 'wi-moon-alt-waning-crescent-3',
+  }, { ext: 'svg' }),
+};
+function iconPack() { const p = params.get('icons') || data?.icons || 'emoji'; return PACKS[p] ? p : 'emoji'; }
+// An icon from the chosen set, or the emoji when the set is "emoji" (Windows' own).
+function icon(key, emoji) {
+  const pack = iconPack(), file = PACKS[pack]?.[key];
+  if (!file) return emoji;
+  const url = `/live/icons/${pack}/${file}.${PACKS[pack].ext}`;
+  return pack === 'flat'
+    ? `<i class="ico ico-flat" style="-webkit-mask-image:url('${url}');mask-image:url('${url}')"></i>`
+    : `<img class="ico ico-${pack}" src="${url}" alt="">`;
+}
+function wxKey(code, isDay = true) {
+  const c = code || '', dn = isDay ? 'day' : 'night';
+  if (/tornado/.test(c)) return 'tornado';
+  if (/hurricane|tropical/.test(c)) return 'hurricane';
+  if (/tsra/.test(c)) return 'storm';
+  if (/fzra|sleet/.test(c)) return 'sleet';
+  if (/blizzard|snow/.test(c)) return 'snow';
+  if (/rain_showers/.test(c)) return 'showers-' + dn;
+  if (/rain/.test(c)) return 'rain';
+  if (/fog/.test(c)) return 'fog';
+  if (/smoke/.test(c)) return 'smoke';
+  if (/dust/.test(c)) return 'dust';
+  if (/haze/.test(c)) return 'haze';
+  if (/hot/.test(c)) return 'hot';
+  if (/cold/.test(c)) return 'cold';
+  if (/ovc/.test(c)) return 'overcast';
+  if (/bkn/.test(c)) return 'mostly-' + dn;
+  if (/sct|few/.test(c)) return 'partly-' + dn;
+  if (/skc/.test(c)) return 'clear-' + dn;
+  if (/wind/.test(c)) return 'wind';
+  return isDay ? 'partly-day' : 'clear-night';
+}
+function wxEmoji(code, isDay = true) { return icon(wxKey(code, isDay), emojiFor(code, isDay)); }
+
+function emojiFor(code, isDay = true) {
   const c = code || '';
   if (/tornado/.test(c)) return '🌪️';
   if (/hurricane|tropical/.test(c)) return '🌀';
@@ -328,8 +397,8 @@ const cards = {
     ].filter(Boolean);
     const hours = (w.hours || []).filter((h, i) => i > 0 && i % 2 === 1).slice(0, 8);
     const sun = data.lat != null ? sunTimes(data.lat, data.lon) : null, moon = moonPhase();
-    const sunmoon = `<div class="sunmoon">${sun ? `<span><span class="emoji">🌅</span> <b>${fmtTime(sun.rise)}</b></span><span><span class="emoji">🌇</span> <b>${fmtTime(sun.set)}</b></span>` : ''}
-      <span><span class="emoji">${moon.emoji}</span> ${moon.name}</span></div>`;
+    const sunmoon = `<div class="sunmoon">${sun ? `<span><span class="emoji">${icon('sunrise', '🌅')}</span> <b>${fmtTime(sun.rise)}</b></span><span><span class="emoji">${icon('sunset', '🌇')}</span> <b>${fmtTime(sun.set)}</b></span>` : ''}
+      <span><span class="emoji">${icon(moon.key, moon.emoji)}</span> ${moon.name}</span></div>`;
     return `<div class="card ${sky()}">${header('Weather now')}
       <div class="wnow grow">
         <div>
@@ -345,7 +414,7 @@ const cards = {
       </div>
       <div class="hours">${hours.map(h => `<div class="hour"><div class="t">${fmtHour(h.time)}</div>
         <div class="emoji">${wxEmoji(h.icon, h.isDay)}</div><div class="v">${h.temp}°</div>
-        <div class="p">${h.precip ? '💧 ' + h.precip + '%' : ''}</div></div>`).join('')}</div>
+        <div class="p">${h.precip ? `<span class="dropi">${icon('drop', '💧')}</span> ` + h.precip + '%' : ''}</div></div>`).join('')}</div>
     </div>`;
   },
 
@@ -367,7 +436,7 @@ const cards = {
       <div class="days grow">${days.map(d => `<div class="day"><div class="n">${esc(d.name)}</div><div class="d">${esc(d.date)}</div>
         <div class="emoji">${wxEmoji(d.icon, d.isDay)}</div>
         <div class="hi">${d.hi != null ? d.hi + '°' : '&nbsp;'}</div><div class="lo">${d.lo != null ? d.lo + '°' : ''}</div>
-        <div class="p">${d.precip ? '💧 ' + d.precip + '%' : ''}</div><div class="s">${esc(d.short)}</div></div>`).join('')}</div></div>`;
+        <div class="p">${d.precip ? `<span class="dropi">${icon('drop', '💧')}</span> ` + d.precip + '%' : ''}</div><div class="s">${esc(d.short)}</div></div>`).join('')}</div></div>`;
   },
 
   alerts() {
