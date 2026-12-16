@@ -31,5 +31,7 @@ jobs:
         # A tag with a dash (v1.1.0-beta.1) is a test version: published as a pre-release, which display PCs
         # skip unless they're set to get test versions.
         run: |
-          $pre = if ("${{ github.ref_name }}" -like '*-*') { @('--prerelease') } else { @() }
-          gh release create "${{ github.ref_name }}" (Get-Item dist/*.zip).FullName --title "SlideWall ${{ github.ref_name }}" --generate-notes @pre
+          $tag = "${{ github.ref_name }}"
+          $zips = (Get-Item dist/*.zip).FullName
+          if ($tag -like '*-*') { gh release create $tag $zips --title "SlideWall $tag" --generate-notes --prerelease }
+          else { gh release create $tag $zips --title "SlideWall $tag" --generate-notes }
