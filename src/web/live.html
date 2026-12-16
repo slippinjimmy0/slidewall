@@ -166,6 +166,8 @@
   .ico-fluent { width: 1.08em; height: 1.08em; }
   .ico-flat { width: 1.05em; height: 1.05em; background: var(--ink); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 
+  .dashkey { display: inline-block; width: 2.2vw; margin-right: .6vw; vertical-align: middle; border-top: .18vw dashed var(--muted); }
+
   /* radar */
   .radar { padding: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--bg2) 70%, var(--bg1)), var(--bg1) 75%); }
   .radar img.map, .radar img.rain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -643,12 +645,25 @@ function change(x) {
   const d = x.price - x.prevClose, p = d / x.prevClose * 100;
   return { cls: d >= 0 ? 'up' : 'down', arrow: d >= 0 ? '▲' : '▼', abs: (d >= 0 ? '+' : '−') + num(Math.abs(d)), pct: (d >= 0 ? '+' : '−') + Math.abs(p).toFixed(2) + '%' };
 }
+const EMPTY_HINTS = {
+  celebrations: 'Add birthdays and work anniversaries on the control page. It shows the ones this week and next.',
+  countdowns: 'Add a countdown on the control page.',
+  scores: 'Shows final scores from the last few days and games in progress for your teams.',
+  schedule: 'Pick your teams on the control page; their next games show here.',
+  alerts: 'Shows National Weather Service watches and warnings for your area when there are any.',
+  localnews: 'Add a local news site on the control page.',
+  stocks: 'Add stock symbols on the control page.',
+  history: 'Loads from Wikipedia once a day.',
+  weather: 'Set the zip code on the control page.', forecast: 'Set the zip code on the control page.', radar: 'Set the zip code on the control page.',
+};
+
 function marketMeta(list) {
   const t = list.map(x => new Date(x.asOf)).sort((a, b) => b - a)[0];
   const open = data.marketOpen;
   const when = t ? (t.toDateString() === new Date().toDateString() ? fmtTime(t) : t.toLocaleDateString([], { weekday: 'short' }) + ' ' + fmtTime(t)) : '';
-  if (open) return 'Delayed about 15 min' + (when ? ' · as of ' + when : '');
-  return 'Market closed' + (t && t.toDateString() !== new Date().toDateString() ? ' · ' + t.toLocaleDateString([], { weekday: 'long' }) + "'s close" : '');
+  const key = '<span class="dashkey"></span>previous close &nbsp;·&nbsp; ';
+  if (open) return key + 'Delayed about 15 min' + (when ? ' · as of ' + when : '');
+  return key + 'Market closed' + (t && t.toDateString() !== new Date().toDateString() ? ' · ' + t.toLocaleDateString([], { weekday: 'long' }) + "'s close" : '');
 }
 // A little line chart of the day, with a dashed line at yesterday's close.
 function spark(x, big) {
@@ -835,15 +850,28 @@ window.showCard = async (name, frame = 0, frames = 1) => {
 };
 
 // Opened in a normal browser: show one card (?card=weather) or cycle through them all.
-if (!RENDER) {
+if (!RENDER) (() => {
   const only = params.get('card');
+  if (only && window.top === window && !params.has('framed') && Math.abs(innerWidth / innerHeight - 16 / 9) > .03) {
+    const u = new URL(location.href); u.searchParams.set('framed', '1');
+    document.body.innerHTML = `<iframe src="${u}" style="position:fixed;left:50%;top:50%;width:1920px;height:1080px;border:0;transform-origin:center" id="fr"></iframe>`;
+    document.body.style.background = '#000';
+    const fit = () => document.getElementById('fr').style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`;
+    fit(); addEventListener('resize', fit);
+    return;
+  }
   const order = Object.keys(cards);
   let i = 0;
   const next = async () => {
     await loadData().catch(() => {});
     if (!data) data = { place: '' };
     if (only === 'radar') { frameCount = 7; return; }
-    if (only) { draw(only); return; }
+    if (only) {
+      let has = false; try { has = !!cards[only]?.(); } catch { }
+      if (has || only === 'clock') draw(only);
+      else $('#root').innerHTML = `<div class="card">${header(only)}<div class="empty">Nothing to show on this card right now,<br>so the screens skip it.<br><small style="font-size:.6em">${esc(EMPTY_HINTS[only] || '')}</small></div></div>`;
+      return;
+    }
     for (let tries = 0; tries < order.length; tries++) {
       const name = order[i++ % order.length];
       if (cards[name]()) { draw(name); break; }
@@ -871,7 +899,7 @@ if (!RENDER) {
       } finally { busy = false; }
     }, 1000);
   }
-}
+})();
 </script>
 </body>
 </html>
