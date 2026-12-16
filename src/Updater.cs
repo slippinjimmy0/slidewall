@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -49,6 +50,7 @@ public sealed class Updater
     public void Start()
     {
         CleanUp();
+        NoteNewVersion();
         new Thread(() =>
         {
             while (true)
@@ -172,6 +174,74 @@ public sealed class Updater
     }
 
     string CurrentExe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, ExeName);
+
+    /// <summary>
+    /// After an update, fetches the notes of every release since the version that ran before and keeps them for the
+    /// "What's new" box on the control page. Going back to an older version clears the box instead.
+    /// </summary>
+    void NoteNewVersion()
+    {
+        var s = _store.Snapshot();
+        string? lastText = s.LastRunVersion ?? PreviousVersionText;   // the first version with this: the one kept from before the update
+        if (!Version.TryParse(lastText, out var last) || Normalize(last) == Normalize(Current))
+        {
+            if (s.LastRunVersion != CurrentText) _store.Update(x => x.LastRunVersion = CurrentText);
+            return;
+        }
+        if (Normalize(last) > Normalize(Current))
+        {
+            _store.Update(x => { x.LastRunVersion = CurrentText; x.WhatsNew = null; });
+            return;
+        }
+        // Not closed since an earlier update: keep listing from where that one started.
+        string from = s.WhatsNew != null && Version.TryParse(s.WhatsNew.From, out var f) && Normalize(f) < Normalize(last) ? s.WhatsNew.From : lastText!;
+        _ = Task.Run(async () =>
+        {
+            List<ReleaseNote>? notes = null;
+            for (int attempt = 0; attempt < 12 && notes == null; attempt++)   // the network may not be up yet right after a restart
+            {
+                if (attempt > 0) await Task.Delay(TimeSpan.FromMinutes(5));
+                try { notes = await ReleaseNotesAsync(Version.Parse(from)); }
+                catch (Exception ex) { Log.Info($"Couldn't fetch what's new in {CurrentText} yet: {ex.Message}"); }
+            }
+            _store.Update(x =>
+            {
+                x.LastRunVersion = CurrentText;
+                x.WhatsNew = new WhatsNew { From = from, To = CurrentText, Notes = notes ?? new() };
+            });
+            Log.Info($"Updated from {from} to {CurrentText}; {notes?.Count ?? 0} release notes for the control page");
+        });
+    }
+
+    /// <summary>Notes of the releases after <paramref name="from"/> up to this version, newest first.</summary>
+    async Task<List<ReleaseNote>> ReleaseNotesAsync(Version from)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"SlideWall/{CurrentText}");
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        var list = new List<ReleaseNote>();
+        for (int page = 1; page <= 3; page++)
+        {
+            using var resp = await http.GetAsync($"https://api.github.com/repos/{_repo}/releases?per_page=50&page={page}");
+            resp.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            int count = 0;
+            foreach (var r in doc.RootElement.EnumerateArray())
+            {
+                count++;
+                if (r.TryGetProperty("draft", out var dr) && dr.GetBoolean()) continue;
+                string vt = (r.GetProperty("tag_name").GetString() ?? "").TrimStart('v', 'V');
+                if (!Version.TryParse(vt, out var v) || Normalize(v) <= Normalize(from) || Normalize(v) > Normalize(Current)) continue;
+                string body = r.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
+                body = string.Join("\n", body.Replace("\r", "").Split('\n')
+                    .Where(l => !l.TrimStart().StartsWith("**Full Changelog**", StringComparison.OrdinalIgnoreCase))).Trim();
+                DateTime? date = r.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String && p.TryGetDateTime(out var pd) ? pd : null;
+                list.Add(new ReleaseNote { Version = Normalize(v).ToString(3), Date = date, Body = body });
+            }
+            if (count < 50) break;
+        }
+        return list.OrderByDescending(n => Version.Parse(n.Version)).ToList();
+    }
 
     /// <summary>The version kept from before the last update, if any.</summary>
     public string? PreviousVersionText

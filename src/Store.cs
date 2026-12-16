@@ -28,6 +28,22 @@ public sealed class Deck
     public string? Error { get; set; }
 }
 
+public sealed class WhatsNew
+{
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+    /// <summary>Newest first. Empty if the notes couldn't be fetched.</summary>
+    public List<ReleaseNote> Notes { get; set; } = new();
+}
+
+public sealed class ReleaseNote
+{
+    public string Version { get; set; } = "";
+    public DateTime? Date { get; set; }
+    /// <summary>The release's notes as written on GitHub (simple markdown: **bold**, "- " bullets, "## " headings).</summary>
+    public string Body { get; set; } = "";
+}
+
 public sealed class AppState
 {
     public List<Deck> Decks { get; set; } = new();
@@ -52,6 +68,10 @@ public sealed class AppState
     public string? LastUpdateResult { get; set; }
     /// <summary>Set after "go back to the last version": don't reinstall this version (or older) automatically.</summary>
     public string? SkipVersion { get; set; }
+    /// <summary>The version that ran last time SlideWall started, to notice an update.</summary>
+    public string? LastRunVersion { get; set; }
+    /// <summary>What changed in the last update, shown at the top of the control page until someone closes it.</summary>
+    public WhatsNew? WhatsNew { get; set; }
     /// <summary>Settings for the "Live info" screen (weather, news, scores...).</summary>
     public LiveSettings Live { get; set; } = new();
 

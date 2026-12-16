@@ -135,6 +135,8 @@ C:\SlideWall\SlideWall.exe.previous  the version from before the last update (fo
 
 SlideWall updates itself from this repository's GitHub releases. Every night around 3 AM it checks for a newer release, downloads it, test-starts it, swaps it in and restarts (a few seconds of blank screens). Slideshows and settings are kept. The control page's Settings section shows the version, has a **Check for updates now** button, and can turn automatic updates off.
 
+After an update, a **What's new** box at the top of the control page lists the notes of every release since the version that ran before (taken from the GitHub releases, so write the release notes for the people using it). It stays until someone closes it with the X. A control page left open reloads itself when the version changes.
+
 If an update causes trouble, **Go back to version X** in Settings swaps the previous version back in and restarts. The version that was undone isn't reinstalled automatically; the next newer release is.
 
 To publish a new version: push a tag such as `v1.2.0`. The release workflow builds `SlideWall-<version>.zip` (full install package) and `SlideWall-app-<version>.zip` (what the updater downloads) and attaches them to a GitHub release.

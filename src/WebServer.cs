@@ -214,6 +214,7 @@ public static class WebServer
                 lastUpdateCheck = s.LastUpdateCheckUtc,
                 lastUpdateResult = s.LastUpdateResult,
                 previousVersion = updater.PreviousVersionText,
+                whatsNew = s.WhatsNew,
                 startedAt = StartedUtc,
                 healthy = DateTime.UtcNow - displays.LastHeartbeatUtc < TimeSpan.FromSeconds(15),
                 live = new
@@ -552,6 +553,12 @@ public static class WebServer
                 if (body.TryGetProperty("autoUpdate", out var au) && (au.ValueKind == JsonValueKind.True || au.ValueKind == JsonValueKind.False))
                     s.AutoUpdate = au.GetBoolean();
             });
+            return Results.Ok(new { ok = true });
+        });
+
+        app.MapPost("/api/whatsnew/dismiss", () =>
+        {
+            store.Update(x => x.WhatsNew = null);
             return Results.Ok(new { ok = true });
         });
 

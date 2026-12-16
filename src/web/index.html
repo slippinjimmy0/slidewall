@@ -54,6 +54,18 @@
   .banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--warn-soft); color: var(--warn); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px; font-weight: 600; }
   .banner .spacer { flex: 1; }
   .banner.bad { background: var(--bad-soft); color: var(--bad); }
+  .whatsnew { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px; }
+  .whatsnew .wn-head { display: flex; align-items: center; gap: 12px; }
+  .whatsnew .wn-head b { color: var(--accent); }
+  .whatsnew .wn-x { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
+  .whatsnew .wn-x:hover { background: var(--card); color: var(--text); }
+  .whatsnew .wn-body { max-height: 280px; overflow-y: auto; margin-top: 6px; font-size: 14px; }
+  .whatsnew .wn-ver { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 2px; }
+  .whatsnew .wn-ver:first-child { margin-top: 4px; }
+  .whatsnew h4 { margin: 8px 0 2px; font-size: 14px; }
+  .whatsnew ul { margin: 2px 0 4px; padding-left: 20px; }
+  .whatsnew li { margin: 2px 0; }
+  .whatsnew p { margin: 4px 0; }
 
   section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; margin-bottom: 18px; }
   section > h2 { font-size: 16px; margin: 0 0 4px; font-weight: 650; }
@@ -283,6 +295,11 @@
     </div>
     <button class="btn primary hidden" id="resumeBtn">Resume screens</button>
   </header>
+
+  <div class="whatsnew hidden" id="whatsNew" role="status">
+    <div class="wn-head"><b id="wnTitle"></b><button class="wn-x" id="wnClose" type="button" title="Close" aria-label="Close what's new">✕</button></div>
+    <div class="wn-body" id="wnBody"></div>
+  </div>
 
   <div class="banner hidden" id="pausedBanner">
     <span id="pausedText"></span>
@@ -555,10 +572,53 @@ function showApp() {
   pollTimer = setInterval(refresh, 3000);
 }
 
+// ---------- what's new after an update ----------
+// Release notes use a little markdown: "## Heading" or a line that's all **bold** is a heading, "- " is a bullet.
+function notesHtml(md) {
+  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  let html = '', inList = false;
+  for (const raw of String(md || '').split('\n')) {
+    const line = raw.trim();
+    const bullet = /^[-*]\s+(.*)$/.exec(line);
+    if (bullet) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(bullet[1])}</li>`; continue; }
+    if (inList) { html += '</ul>'; inList = false; }
+    if (!line) continue;
+    const head = /^#{1,6}\s+(.*)$/.exec(line) || /^\*\*([^*]+)\*\*$/.exec(line);
+    html += head ? `<h4>${inline(head[1])}</h4>` : `<p>${inline(line)}</p>`;
+  }
+  return html + (inList ? '</ul>' : '');
+}
+let whatsNewKey = null;
+function renderWhatsNew(w) {
+  const box = $('#whatsNew');
+  const key = w ? JSON.stringify(w) : '';
+  if (key === whatsNewKey) return;   // only redraw when it changes, so scrolling inside it isn't reset
+  whatsNewKey = key;
+  box.classList.toggle('hidden', !w);
+  if (!w) return;
+  $('#wnTitle').textContent = `Updated to version ${w.to}. Here's what's new:`;
+  const fmtDay = iso => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  $('#wnBody').innerHTML = w.notes.length
+    ? w.notes.map(n => `<div class="wn-ver">Version ${esc(n.version)}${n.date ? ' · ' + esc(fmtDay(n.date)) : ''}</div>${notesHtml(n.body) || '<p>Small fixes.</p>'}`).join('')
+    : `<p>Updated from version ${esc(w.from)}. The list of changes couldn't be loaded.</p>`;
+}
+$('#wnClose').addEventListener('click', async () => {
+  $('#whatsNew').classList.add('hidden');
+  try { await api('POST', '/api/whatsnew/dismiss'); } catch (e) { toast(e.message); }
+});
+
 // ---------- rendering ----------
+let loadedVersion = null;
 async function refresh() {
   try {
     state = await api('GET', '/api/state');
+    // SlideWall updated (or went back a version) since this page loaded: reload to get the new page.
+    // Not while someone is typing in a box; it tries again on the next check.
+    if (loadedVersion && state.version !== loadedVersion) {
+      const a = document.activeElement;
+      if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.type === 'checkbox' || a.type === 'radio') { location.reload(); return; }
+    }
+    loadedVersion = state.version;
     $('#downBanner').classList.toggle('hidden', state.healthy);
     render();
   } catch (e) {
@@ -587,6 +647,7 @@ function render() {
     : 'The screens are paused until someone resumes them.';
   $('#helpMins').textContent = prettyMins(s.defaultPauseMinutes);
   if (!busy($('#defaultPause').parentElement)) $('#defaultPause').value = String(s.defaultPauseMinutes);
+  renderWhatsNew(s.whatsNew);
   $('#verNow').textContent = s.version;
   $('#footVer').textContent = s.version;
   if (!busy($('#autoUpdate').parentElement)) $('#autoUpdate').checked = s.autoUpdate;
