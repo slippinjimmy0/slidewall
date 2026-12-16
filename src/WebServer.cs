@@ -199,7 +199,7 @@ public static class WebServer
                         : deck != null && deck.Version > 0 && idx >= 0
                         ? $"/api/decks/{deck.Id}/thumbs/{idx + 1}?v={deck.Version}" : null,
                 };
-            });
+            }).OrderBy(x => { int i = s.ScreenOrder.IndexOf(x.number); return i < 0 ? 1000 + x.number : i; }).ToList();
             return new
             {
                 paused = s.IsPaused(now),
@@ -412,6 +412,16 @@ public static class WebServer
                 if (body.TryGetProperty("name", out var name))
                     s.MonitorNames[number] = (name.GetString() ?? "").Trim();
             });
+            return Results.Ok(new { ok = true });
+        });
+
+        // The order the screens are listed in, to match how they hang on the wall.
+        app.MapPut("/api/screen-order", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            if (!body.TryGetProperty("order", out var o) || o.ValueKind != JsonValueKind.Array) return Results.BadRequest(new { error = "No order given." });
+            var order = o.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt32()).Distinct().Take(16).ToList();
+            store.Update(s => s.ScreenOrder = order);
             return Results.Ok(new { ok = true });
         });
 

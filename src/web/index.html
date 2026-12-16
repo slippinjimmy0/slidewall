@@ -69,6 +69,9 @@
   .mon-head input:hover, .mon-head input:focus { border-color: var(--line); outline: none; }
   .mon-head input:focus::placeholder { color: var(--muted); }
   .mon-head .num { color: var(--muted); font-size: 12px; }
+  .mon-head .move { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 6px; width: 26px; height: 24px; padding: 0; cursor: pointer; font-size: 11px; line-height: 1; }
+  .mon-head .move:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
+  .mon-head .move:disabled { opacity: .3; cursor: default; }
   .screen { aspect-ratio: 16/9; background: var(--screen); border-radius: 6px; overflow: hidden; position: relative; display: grid; place-items: center; }
   .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   .screen .off { color: #8d96a5; font-size: 13px; }
@@ -525,7 +528,7 @@ function render() {
   // Monitors
   const mons = $('#monitors');
   if (!busy(mons)) {
-    mons.innerHTML = s.monitors.length ? s.monitors.map(m => {
+    mons.innerHTML = s.monitors.length ? s.monitors.map((m, pos) => {
       const deck = s.decks.find(d => d.id === m.deckId);
       let screen;
       if (m.live) screen = `<img src="${m.thumb}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'off',textContent:'Getting Live info ready…'}))">` +
@@ -537,6 +540,8 @@ function render() {
       return `<div class="mon">
         <div class="mon-head">
           <input value="${esc(m.name)}" placeholder="${esc(m.defaultName)}" title="Click to rename this screen" data-mon-name="${m.number}" maxlength="40">
+          ${s.monitors.length > 1 ? `<button class="move" data-move="-1" data-pos="${pos}" title="Move this screen left on this page (to match the wall)" ${pos === 0 ? 'disabled' : ''}>◀</button>
+          <button class="move" data-move="1" data-pos="${pos}" title="Move this screen right on this page (to match the wall)" ${pos === s.monitors.length - 1 ? 'disabled' : ''}>▶</button>` : ''}
           <span class="num" title="The number shown on the screen by 'Which screen is which?'">#${m.number}</span></div>
         <div class="screen ${s.paused && (deck || m.live) ? 'dim' : ''}">${screen}</div>
         <select data-mon="${m.number}">${deckOptions(m.deckId, 'Nothing (screen off)')}</select>
@@ -609,6 +614,13 @@ $('#monitors').addEventListener('change', async e => {
     e.target.blur();
     refresh();
   } catch (err) { toast(err.message); }
+});
+$('#monitors').addEventListener('click', async e => {
+  const b = e.target.closest('[data-move]'); if (!b) return;
+  const order = state.monitors.map(m => m.number), i = Number(b.dataset.pos), j = i + Number(b.dataset.move);
+  if (j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  try { await api('PUT', '/api/screen-order', { order }); refresh(); } catch (err) { toast(err.message); }
 });
 $('#monitors').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
 $('#allBtn').addEventListener('click', async () => {

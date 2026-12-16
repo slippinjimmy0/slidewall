@@ -34,6 +34,8 @@ public sealed class AppState
     /// <summary>Monitor number (1 = leftmost) to deck id. Missing or null = nothing on that monitor.</summary>
     public Dictionary<int, string?> Assignments { get; set; } = new();
     public Dictionary<int, string> MonitorNames { get; set; } = new();
+    /// <summary>Order the screens are listed on the control page (to match the wall). Screen numbers, first to last.</summary>
+    public List<int> ScreenOrder { get; set; } = new();
     public bool Paused { get; set; }
     /// <summary>When a pause ends on its own. Null while paused = paused until someone resumes.</summary>
     public DateTime? ResumeAtUtc { get; set; }
