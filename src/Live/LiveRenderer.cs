@@ -54,10 +54,10 @@ public sealed class LiveRenderer
         var live = s.Live;
         var today = DateTime.Today;
         var list = new List<string>();
-        foreach (var c in LiveCards.All)
+        foreach (var key in live.OrderedCardKeys())
         {
-            if (!live.IsOn(c.Key)) continue;
-            bool has = c.Key switch
+            if (!live.IsOn(key)) continue;
+            bool has = key switch
             {
                 "weather" or "forecast" => _data.HasWeather,
                 "radar" => live.Lat is > 24 and < 50 && live.Lon is > -126 and < -66,   // NOAA radar covers the lower 48
@@ -73,7 +73,7 @@ public sealed class LiveRenderer
                 "celebrations" => live.Celebrations.Any(x => Soon(x, today)),
                 _ => true,
             };
-            if (has) list.Add(c.Key);
+            if (has) list.Add(key);
         }
         if (list.Count == 0) list.Add("clock");
         // Game day: while one of your teams is playing, the score comes around every other card.
@@ -97,17 +97,36 @@ public sealed class LiveRenderer
         return false;
     }
 
-    /// <summary>The card a Live info screen should show at this moment. Screens showing Live info change cards together.</summary>
-    public string CurrentCard(AppState s, DateTime utcNow, int offset = 0)
+    /// <summary>
+    /// The card a Live info screen should show at this moment, how many seconds it has been up, and how long it stays.
+    /// Worked out from the clock (each card's time in order, round and round), so every screen and the
+    /// PowerPoints change together whenever the times line up.
+    /// </summary>
+    public (string Card, int Into, int Length) CardAt(AppState s, DateTime utcNow)
     {
         var cards = ActiveCards(s);
-        long seconds = Math.Clamp(s.Live.SecondsPerCard, 5, 300);
-        long tick = new DateTimeOffset(utcNow, TimeSpan.Zero).ToUnixTimeSeconds() / seconds + offset;
-        return cards[(int)(tick % cards.Count)];
+        var lengths = cards.Select(c => s.Live.SecondsFor(c)).ToList();
+        long cycle = lengths.Sum();
+        long t = new DateTimeOffset(utcNow, TimeSpan.Zero).ToUnixTimeSeconds() % cycle;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (t < lengths[i]) return (cards[i], (int)t, lengths[i]);
+            t -= lengths[i];
+        }
+        return (cards[^1], 0, lengths[^1]);
     }
+
+    public string CurrentCard(AppState s, DateTime utcNow) => CardAt(s, utcNow).Card;
 
     /// <summary>Picture of the card, or null if it hasn't been drawn yet.</summary>
     public string? PathFor(string card) => _done.TryGetValue(card, out var r) ? r.Path : null;
+
+    /// <summary>The most recently drawn card picture (for the control page while the next one is still being drawn).</summary>
+    public string? LatestPath()
+    {
+        try { return _done.Values.ToList().OrderByDescending(r => r.AtUtc).Select(r => r.Path).FirstOrDefault(File.Exists); }
+        catch (InvalidOperationException) { return null; }   // a card finished drawing at that same moment
+    }
 
     /// <summary>All the pictures of a card (several for the radar loop, one for the rest).</summary>
     public List<string>? FramesFor(string card) => _done.TryGetValue(card, out var r) ? r.Frames : null;
@@ -124,9 +143,11 @@ public sealed class LiveRenderer
         if (s.Live.AlertTakeover && _data.HasTakeoverAlert) needed.Add("alerts");
         if (s.Assignments.Values.Any(v => v == LiveSettings.ScreenId))
         {
-            needed.Add(CurrentCard(s, now));
-            needed.Add(CurrentCard(s, now.AddSeconds(4)));   // the next card, drawn a few seconds early
-            needed.Add(CurrentCard(s, now.AddSeconds(Math.Clamp(s.Live.SecondsPerCard, 5, 300) + 4)));   // and the one after (radar takes a while)
+            var (card0, into, length) = CardAt(s, now);
+            needed.Add(card0);
+            var next = now.AddSeconds(length - into);            // the next card, drawn ahead of time
+            needed.Add(CurrentCard(s, next));
+            needed.Add(CurrentCard(s, next.AddSeconds(CardAt(s, next).Length)));   // and the one after (radar takes a while)
         }
         var card = needed.FirstOrDefault(Stale);
         if (card != null) _ = RenderAsync(card);

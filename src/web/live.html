@@ -19,9 +19,23 @@
   [data-theme=light] .tile, [data-theme=light] .day, [data-theme=light] .game, [data-theme=light] .row,
   [data-theme=light] .person, [data-theme=light] .cd { box-shadow: 0 .3vh 1.2vh rgba(20,33,61,.08); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  /* Font sets (built in, SIL Open Font License): --body for text, --display for titles and big numbers. */
+  @font-face { font-family: "SW Inter"; src: url(fonts/Inter.ttf) format("truetype"); font-weight: 100 900; }
+  @font-face { font-family: "SW Nunito"; src: url(fonts/Nunito.ttf) format("truetype"); font-weight: 200 1000; }
+  @font-face { font-family: "SW Oswald"; src: url(fonts/Oswald.ttf) format("truetype"); font-weight: 200 700; }
+  @font-face { font-family: "SW Lora"; src: url(fonts/Lora.ttf) format("truetype"); font-weight: 400 700; }
+  :root { --body: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; --display: var(--body); --quote: Georgia, "Times New Roman", serif; }
+  [data-font=modern] { --body: "SW Inter", "Segoe UI", sans-serif; }
+  [data-font=friendly] { --body: "SW Nunito", "Segoe UI", sans-serif; }
+  [data-font=bold] { --display: "SW Oswald", "Segoe UI", sans-serif; }
+  [data-font=classic] { --display: "SW Lora", Georgia, serif; --quote: "SW Lora", Georgia, serif; }
+  h1, .clock .time, .clock .ampm, .wnow .temp, .day .hi, .alert .ev, .side .sc, .count .num b, .person .nm, .event .yr,
+  .idx .px, .stk .sy, .stk .px, .story .h, .row .when { font-family: var(--display); }
+  [data-font=bold] .clock .time, [data-font=bold] .wnow .temp { letter-spacing: 0; }
+
   html, body { width: 100vw; height: 100vh; overflow: hidden; background: var(--bg1); }
   body {
-    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+    font-family: var(--body); color: var(--ink);
     -webkit-font-smoothing: antialiased; font-size: 1.6vw;
   }
   .card { position: absolute; inset: 0; padding: 4.2vh 4.2vw 9vh; display: flex; flex-direction: column;
@@ -121,8 +135,8 @@
 
   /* quote */
   .quote { justify-content: center; padding-left: 9vw; padding-right: 9vw; }
-  .quote .mark { font-family: Georgia, serif; font-size: 16vw; line-height: .6; color: var(--accent); height: 9vw; }
-  .quote .q { font-family: Georgia, "Times New Roman", serif; font-size: 4.4vw; line-height: 1.25; font-weight: 400; }
+  .quote .mark { font-family: var(--quote); font-size: 16vw; line-height: .6; color: var(--accent); height: 9vw; }
+  .quote .q { font-family: var(--quote); font-size: 4.4vw; line-height: 1.25; font-weight: 400; }
   .quote .q.long { font-size: 3.5vw; }
   .quote .a { font-size: 2.3vw; color: var(--muted); margin-top: 4vh; font-weight: 500; }
   .quote .a::before { content: "— "; }
@@ -710,6 +724,7 @@ function applyTheme() {
   const theme = q.get('theme') || data?.theme || 'navy';
   const accent = q.get('accent') ? '#' + q.get('accent').replace('#', '') : data?.accent;
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.font = q.get('font') || data?.font || 'standard';
   if (/^#[0-9a-f]{6}$/i.test(accent || '')) document.documentElement.style.setProperty('--accent', accent);
   else document.documentElement.style.removeProperty('--accent');
 }
@@ -848,6 +863,9 @@ window.showCard = async (name, frame = 0, frames = 1) => {
   frameIndex = frame; frameCount = frames;
   try { await loadData(); } catch (e) { console.error(e); }
   if (!data) data = { place: '' };
+  // Make sure this font set's files are loaded before the picture is taken.
+  const fam = { modern: ['SW Inter'], friendly: ['SW Nunito'], bold: ['SW Oswald'], classic: ['SW Lora'] }[document.documentElement.dataset.font] || [];
+  await Promise.all(fam.flatMap(f => ['400', '600', '700'].map(w => document.fonts.load(`${w} 40px "${f}"`)))).catch(() => {});
   draw(name);
   await document.fonts.ready;
   await waitForImages(name === 'radar' ? 9000 : 4000);
@@ -870,7 +888,7 @@ if (!RENDER) (() => {
   const next = async () => {
     await loadData().catch(() => {});
     if (!data) data = { place: '' };
-    if (only === 'radar') { frameCount = 7; return; }
+    if (only === 'radar' && !params.has('thumb')) { frameCount = 7; return; }
     if (only) {
       let has = false; try { has = !!cards[only]?.(); } catch { }
       if (has || only === 'clock') draw(only);
@@ -883,9 +901,10 @@ if (!RENDER) (() => {
     }
   };
   next();
-  setInterval(next, only ? 30000 : 10000);
+  const thumb = params.has('thumb');   // a small picture on the control page: no radar loop, slower refresh
+  setInterval(next, thumb ? 60000 : only ? 30000 : 10000);
   // Radar preview: play the loop right here (one frame a second, pause on the newest).
-  if (only === 'radar') {
+  if (only === 'radar' && !thumb) {
     let tick = 0;
     let busy = false;
     setInterval(async () => {

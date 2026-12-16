@@ -670,6 +670,7 @@ public sealed class LiveData
                 lon = live.Lon,
                 weatherBackgrounds = live.WeatherBackgrounds,
                 icons = live.Icons,
+                font = live.Font,
                 mapPlaces = _mapPlaces,
                 history = _historyDay == today.ToString("yyyyMMdd") ? _history : new List<HistoryItem>(),
                 gameOn = _games.Any(g => g.State == "in"),

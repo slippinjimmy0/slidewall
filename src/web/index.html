@@ -128,6 +128,20 @@
   .live-group { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .live-group h4 { margin: 0; font-size: 14px; }
   .live-group .hint { color: var(--muted); font-size: 13px; margin: 0; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 10px; }
+  .ctile { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--card); display: flex; flex-direction: column; gap: 6px; }
+  .ctile.off .thumb { opacity: .35; filter: grayscale(.8); }
+  .ctile .thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #0b1220; }
+  .ctile .thumb iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .ctile .thumb a { position: absolute; inset: 0; }
+  .ctile .top { display: flex; align-items: center; gap: 6px; }
+  .ctile .top label { display: flex; gap: 6px; align-items: center; flex: 1; font-size: 14px; font-weight: 600; cursor: pointer; min-width: 0; }
+  .ctile .top input { width: auto; margin: 0; }
+  .ctile .top .n { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .ctile button.mv { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 6px; width: 28px; height: 26px; cursor: pointer; padding: 0; }
+  .ctile button.mv:disabled { opacity: .3; cursor: default; }
+  .ctile small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .ctile select { font-size: 13px; padding: 4px 6px; }
   .live-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; }
   .live-cards label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 14px; }
   .live-cards label input { margin-top: 3px; width: auto; }
@@ -311,6 +325,12 @@
           </label>
           <button class="btn" id="updateBtn">Check for updates now</button>
           <button class="btn hidden" id="rollbackBtn"></button>
+        </div>
+        <div class="row">
+          <a class="btn" href="/api/backup" download>Download a backup</a>
+          <button class="btn" id="restoreBtn">Restore from a backup…</button>
+          <input type="file" id="restoreFile" accept=".zip" class="hidden">
+          <span class="hint">A backup has all the settings, slideshows and Live info. If this PC is ever replaced, install SlideWall on the new one and restore it there. Your password stays the same when restoring.</span>
         </div>
         <div class="row">
           <button class="btn" id="restartBtn">Restart the display program</button>
@@ -833,6 +853,21 @@ $('#restartBtn').addEventListener('click', async () => {
   if (!confirm('Restart the display program? The screens go blank for a few seconds.')) return;
   try { await api('POST', '/api/restart'); toast('Restarting…'); } catch (err) { toast(err.message); }
 });
+$('#restoreBtn').addEventListener('click', () => $('#restoreFile').click());
+$('#restoreFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (!confirm(`Restore "${f.name}"? This replaces all the current settings and slideshows with the ones in the backup, then restarts the display program.`)) return;
+  toast('Restoring… (large backups take a minute)');
+  const fd = new FormData(); fd.append('file', f);
+  try {
+    const r = await fetch('/api/restore', { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'The backup couldn\'t be restored.');
+    toast(`Restored ${d.decks} slideshow${d.decks === 1 ? '' : 's'}. Restarting; this page reloads in a few seconds.`);
+    setTimeout(() => location.reload(), 9000);
+  } catch (err) { toast(err.message); }
+});
 $('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/auth/logout'); showLogin(false); });
 $('#logDetails').addEventListener('toggle', async e => {
   if (!e.target.open) return;
@@ -849,11 +884,46 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 async function loadLive() {
   live = await api('GET', '/api/live');
   renderLive();
+  fitThumbs();
 }
-async function saveLive(msg = 'Saved') {
-  try { await api('PUT', '/api/live', live.settings); toast(msg); await loadLive(); refresh(); }
+
+// ◀ ▶ on a card: swap it with its neighbor and save, moving just those two tiles on the page.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-card-move]'); if (!b || !live) return;
+  const order = cardOrder(), i = order.indexOf(b.dataset.key), j = i + Number(b.dataset.cardMove);
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  live.settings.cardOrder = order;
+  const tiles = $('.gallery'), a = tiles.querySelector(`[data-tile="${order[j]}"]`), other = tiles.querySelector(`[data-tile="${order[i]}"]`);
+  if (j > i) other.after(a); else other.before(a);
+  [...tiles.children].forEach((t, n, all) => {
+    t.querySelector('.n').textContent = n + 1;
+    t.querySelector('[data-card-move="-1"]').disabled = n === 0;
+    t.querySelector('[data-card-move="1"]').disabled = n === all.length - 1;
+  });
+  fitThumbs();
+  saveLive('Order saved', true);
+});
+// keepPage: the change is already shown on the page (so the card pictures don't all reload).
+async function saveLive(msg = 'Saved', keepPage = false) {
+  try {
+    await api('PUT', '/api/live', live.settings); toast(msg);
+    if (keepPage) live = await api('GET', '/api/live'); else await loadLive();
+    refresh();
+  }
   catch (err) { toast(err.message); }
 }
+
+// Card keys in the order they come around (his order first, then any others in the standard order).
+function cardOrder() {
+  const keys = live.cards.map(c => c.key), mine = (live.settings.cardOrder || []).filter(k => keys.includes(k));
+  return [...new Set([...mine, ...keys])];
+}
+// Thumbnails are full-size card pages shrunk to fit their tile.
+function fitThumbs() {
+  document.querySelectorAll('.ctile .thumb').forEach(t => { const f = t.querySelector('iframe'); if (f) f.style.transform = `scale(${t.clientWidth / 1920})`; });
+}
+addEventListener('resize', fitThumbs);
 
 function renderLive() {
   const L = live.settings;
@@ -878,6 +948,9 @@ function renderLive() {
         Highlight color <input type="color" id="liveAccent" value="${L.accent || '#f5a524'}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--card)">
         ${L.accent ? '<button class="btn small" id="liveAccentReset">Use the theme\'s color</button>' : ''}
         <a href="/live/?card=forecast" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
+      <div class="row">Font <select id="liveFont">${[['standard','Standard (default)'],['modern','Modern'],['friendly','Friendly'],['bold','Bold'],['classic','Classic']]
+          .map(([v, n]) => `<option value="${v}" ${(L.font || 'standard') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <a href="/live/?card=clock" target="_blank" style="font-size:13px;color:var(--accent)">See how it looks</a></div>
       <div class="row">Weather icons <select id="liveIcons">${[['emoji','Windows emoji (default)'],['meteocons','Meteocons (modern)'],['fluent','3D'],['flat','Simple flat']]
           .map(([v, n]) => `<option value="${v}" ${(L.icons || 'emoji') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <a href="/live/?card=weather" target="_blank" style="font-size:13px;color:var(--accent)">See how they look</a></div>
@@ -886,9 +959,23 @@ function renderLive() {
 
     <div class="live-group">
       <h4>Cards to show</h4>
-      <div class="row">Show each card for <input type="number" id="liveSecs" min="5" max="300" value="${L.secondsPerCard}"> seconds</div>
-      <div class="live-cards">${live.cards.map(c => `<label><input type="checkbox" data-live-card="${c.key}" ${on(c.key) ? 'checked' : ''}>
-        <span>${esc(c.title)} <a href="/live/?card=${c.key}" target="_blank" onclick="event.stopPropagation()">preview</a><small>${esc(c.description)}</small></span></label>`).join('')}</div>
+      <div class="row">Show each card for <input type="number" id="liveSecs" min="5" max="300" value="${L.secondsPerCard}"> seconds, unless you give a card its own time below.</div>
+      <p class="hint">They come around in this order (◀ ▶ to move one). Click a picture to see it full size. Faded cards are turned off; a card with nothing to show right now is skipped.</p>
+      <div class="gallery">${cardOrder().map((k, i, all) => {
+        const c = live.cards.find(x => x.key === k), secs = (L.cardSeconds || {})[k] || 0;
+        return `<div class="ctile ${on(k) ? '' : 'off'}" data-tile="${k}">
+          <div class="thumb"><iframe loading="lazy" tabindex="-1" src="/live/?card=${k}&framed=1&thumb=1" title="${esc(c.title)}"></iframe>
+            <a href="/live/?card=${k}" target="_blank" title="See ${esc(c.title)} full size"></a></div>
+          <div class="top"><label><input type="checkbox" data-live-card="${k}" ${on(k) ? 'checked' : ''}><span class="n">${i + 1}</span> ${esc(c.title)}</label>
+            <button class="mv" data-card-move="-1" data-key="${k}" title="Move earlier" ${i === 0 ? 'disabled' : ''}>◀</button>
+            <button class="mv" data-card-move="1" data-key="${k}" title="Move later" ${i === all.length - 1 ? 'disabled' : ''}>▶</button></div>
+          <small>${esc(c.description)}</small>
+          <select data-card-secs="${k}" title="How long this card stays up">
+            <option value="0">${L.secondsPerCard} seconds (usual)</option>
+            ${[5, 8, 10, 15, 20, 30, 45, 60].filter(n => n !== L.secondsPerCard).map(n => `<option value="${n}" ${secs === n ? 'selected' : ''}>${n} seconds</option>`).join('')}
+            ${secs && ![5, 8, 10, 15, 20, 30, 45, 60].includes(secs) ? `<option value="${secs}" selected>${secs} seconds</option>` : ''}
+          </select></div>`;
+      }).join('')}</div>
     </div>
 
     <div class="live-group">
@@ -966,7 +1053,10 @@ function renderLive() {
     </div>`;
 }
 
-$('#liveDetails').addEventListener('toggle', e => { if (e.target.open && !live) loadLive().catch(err => { $('#liveBody').textContent = err.message; }); });
+$('#liveDetails').addEventListener('toggle', e => {
+  if (e.target.open && !live) loadLive().catch(err => { $('#liveBody').textContent = err.message; });
+  else if (e.target.open) fitThumbs();
+});
 
 $('#liveBody').addEventListener('click', async e => {
   const t = e.target;
@@ -1023,7 +1113,18 @@ $('#liveBody').addEventListener('change', async e => {
     L.nationalSources = t.checked ? [...new Set([...L.nationalSources, k])] : L.nationalSources.filter(x => x !== k);
     return saveLive(L.nationalSources.length ? 'News sources saved' : 'No national sources ticked, so the National news card is skipped');
   }
-  if (t.dataset.liveCard) { L.cards[t.dataset.liveCard] = t.checked; return saveLive(); }
+  if (t.dataset.liveCard) {
+    L.cards[t.dataset.liveCard] = t.checked;
+    t.closest('.ctile')?.classList.toggle('off', !t.checked);
+    return saveLive(t.checked ? 'Card turned on' : 'Card turned off', true);
+  }
+  if (t.dataset.cardSecs) {
+    L.cardSeconds = { ...(L.cardSeconds || {}) };
+    const v = Number(t.value);
+    if (v) L.cardSeconds[t.dataset.cardSecs] = v; else delete L.cardSeconds[t.dataset.cardSecs];
+    return saveLive('Card time saved', true);
+  }
+  if (t.id === 'liveFont') { L.font = t.value; return saveLive('Font changed. The screen updates within a minute.'); }
   if (t.id === 'liveSecs') { L.secondsPerCard = Math.max(5, Math.min(300, Number(t.value) || 12)); return saveLive(); }
   if (t.id === 'liveBuiltIn') { L.builtInQuotes = t.checked; return saveLive(); }
   if (t.id === 'liveQuotes') { L.myQuotes = t.value.split('\n').map(x => x.trim()).filter(Boolean); return saveLive('Quotes saved'); }

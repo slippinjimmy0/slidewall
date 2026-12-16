@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SlideWall</AssemblyName>
     <RootNamespace>SlideWall</RootNamespace>
-    <Version>1.0.9</Version>
+    <Version>1.0.10</Version>
     <Product>SlideWall</Product>
     <Company>Prime 19 Technologies</Company>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -24,6 +24,7 @@
     <EmbeddedResource Include="web\live.html" LogicalName="live.html" />
     <EmbeddedResource Include="web\peek.html" LogicalName="peek.html" />
     <EmbeddedResource Include="web\icons\**\*" LogicalName="icons/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="web\fonts\*" LogicalName="fonts/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

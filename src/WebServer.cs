@@ -1,4 +1,5 @@
-﻿using System;
+﻿using System.IO.Compression;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -195,7 +196,8 @@ public static class WebServer
                     live = deckId == LiveSettings.ScreenId,
                     liveCard = deckId == LiveSettings.ScreenId && displays.Live != null ? displays.Live.CurrentCard(s, now) : null,
                     thumb = deckId == LiveSettings.ScreenId
-                        ? $"/api/live/card/{(displays.Live != null ? displays.Live.CurrentCard(s, now) : "clock")}.png?t={new DateTimeOffset(now).ToUnixTimeSeconds() / Math.Clamp(s.Live.SecondsPerCard, 5, 300)}"
+                        ? (displays.Live is { } lr && lr.CardAt(s, now) is var at
+                            ? $"/api/live/card/{at.Card}.png?t={new DateTimeOffset(now).ToUnixTimeSeconds() - at.Into}" : "/api/live/card/clock.png")
                         : deck != null && deck.Version > 0 && idx >= 0
                         ? $"/api/decks/{deck.Id}/thumbs/{idx + 1}?v={deck.Version}" : null,
                 };
@@ -593,6 +595,13 @@ public static class WebServer
             ctx.Response.Headers.CacheControl = "public, max-age=86400";
             return Results.File(bytes, file.EndsWith(".svg") ? "image/svg+xml" : "image/png");
         });
+        // Fonts for the cards (built in; all SIL Open Font License, see web/fonts/README.txt).
+        app.MapGet("/live/fonts/{file}", (string file, HttpContext ctx) =>
+        {
+            if (!file.EndsWith(".ttf") || Fonts.Bytes(file) is not { } bytes) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "public, max-age=86400";
+            return Results.File(bytes, "font/ttf");
+        });
         app.MapGet("/live/data", () => Results.Json(liveData.Snapshot()));
 
         app.MapGet("/api/live", () =>
@@ -619,6 +628,10 @@ public static class WebServer
             {
                 var l = s.Live;
                 l.SecondsPerCard = Math.Clamp(incoming.SecondsPerCard, 5, 300);
+                l.CardOrder = (incoming.CardOrder ?? new()).Where(k => LiveCards.All.Any(c => c.Key == k)).Distinct().ToList();
+                l.CardSeconds = (incoming.CardSeconds ?? new()).Where(kv => LiveCards.All.Any(c => c.Key == kv.Key) && kv.Value > 0)
+                    .ToDictionary(kv => kv.Key, kv => Math.Clamp(kv.Value, 5, 300));
+                l.Font = LiveSettings.Fonts.Contains(incoming.Font) ? incoming.Font : "standard";
                 l.Theme = incoming.Theme is "navy" or "charcoal" or "light" or "forest" or "burgundy" ? incoming.Theme : "navy";
                 l.Accent = System.Text.RegularExpressions.Regex.IsMatch(incoming.Accent ?? "", "^#[0-9a-fA-F]{6}$") ? incoming.Accent! : "";
                 l.Cards = incoming.Cards.Where(c => LiveCards.All.Any(x => x.Key == c.Key)).ToDictionary(c => c.Key, c => c.Value);
@@ -673,6 +686,7 @@ public static class WebServer
         app.MapGet("/api/live/card/{name}.png", (string name) =>
         {
             var path = displays.Live?.PathFor(name);
+            if (path == null || !File.Exists(path)) path = displays.Live?.LatestPath();   // still being drawn: show the last one
             return path != null && File.Exists(path) ? Results.File(path, "image/png") : Results.NotFound();
         });
 
@@ -680,6 +694,88 @@ public static class WebServer
         {
             Log.Info("Going back to the previous version, requested from the control page");
             return Results.Ok(new { message = await updater.RollBackAsync() });
+        });
+
+        // ---------- backup / restore ----------
+
+        // Everything needed to set this up again on another PC: settings and slideshows (not logs or caches).
+        app.MapGet("/api/backup", () =>
+        {
+            var s = store.Snapshot();
+            var tmp = Path.Combine(Path.GetTempPath(), $"slidewall-backup-{Guid.NewGuid():N}.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(tmp, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("state.json");
+                using (var w = new StreamWriter(entry.Open())) w.Write(JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+                foreach (var f in Directory.EnumerateFiles(store.DecksDir, "*", SearchOption.AllDirectories))
+                    zip.CreateEntryFromFile(f, "decks/" + Path.GetRelativePath(store.DecksDir, f).Replace('\\', '/'), System.IO.Compression.CompressionLevel.Fastest);
+                if (s.Peek.Image != "" && File.Exists(Path.Combine(store.DataDir, s.Peek.Image)))
+                    zip.CreateEntryFromFile(Path.Combine(store.DataDir, s.Peek.Image), "extras/" + s.Peek.Image);
+            }
+            Log.Info("Backup downloaded");
+            var stream = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.DeleteOnClose);
+            return Results.File(stream, "application/zip", $"SlideWall backup {DateTime.Now:yyyy-MM-dd}.zip");
+        });
+
+        app.MapPost("/api/restore", async (HttpContext ctx) =>
+        {
+            var form = await ctx.Request.ReadFormAsync();
+            var file = form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0) return Error("Choose a SlideWall backup file (.zip).");
+            var tmp = Path.Combine(Path.GetTempPath(), $"slidewall-restore-{Guid.NewGuid():N}.zip");
+            var staging = Path.Combine(store.DataDir, "restore-staging");
+            try
+            {
+                await using (var fs = File.Create(tmp)) await file.CopyToAsync(fs);
+                AppState? restored;
+                using (var zip = System.IO.Compression.ZipFile.OpenRead(tmp))
+                {
+                    var stateEntry = zip.GetEntry("state.json");
+                    if (stateEntry == null) return Error("That isn't a SlideWall backup (there are no settings in it).");
+                    using (var r = new StreamReader(stateEntry.Open())) restored = JsonSerializer.Deserialize<AppState>(r.ReadToEnd());
+                    if (restored == null) return Error("The settings in that backup couldn't be read.");
+
+                    if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                    Directory.CreateDirectory(staging);
+                    var root = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+                    foreach (var e in zip.Entries)
+                    {
+                        if (e.FullName == "state.json" || e.FullName.EndsWith("/")) continue;
+                        if (!e.FullName.StartsWith("decks/") && !e.FullName.StartsWith("extras/")) continue;
+                        var dest = Path.GetFullPath(Path.Combine(staging, e.FullName));
+                        if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;   // ignore anything trying to escape the folder
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        e.ExtractToFile(dest, true);
+                    }
+                }
+
+                // Swap the slideshows in, keeping the current ones once as decks-before-restore (just in case).
+                var keep = Path.Combine(store.DataDir, "decks-before-restore");
+                if (Directory.Exists(keep)) Directory.Delete(keep, true);
+                if (Directory.Exists(store.DecksDir)) Directory.Move(store.DecksDir, keep);
+                var newDecks = Path.Combine(staging, "decks");
+                if (Directory.Exists(newDecks)) Directory.Move(newDecks, store.DecksDir); else Directory.CreateDirectory(store.DecksDir);
+                var extras = Path.Combine(staging, "extras");
+                if (Directory.Exists(extras))
+                    foreach (var f in Directory.EnumerateFiles(extras)) File.Copy(f, Path.Combine(store.DataDir, Path.GetFileName(f)), true);
+
+                // The password and sign-in stay as they are on this PC, so whoever restores stays signed in.
+                var current = store.Snapshot();
+                restored.PasswordHash = current.PasswordHash;
+                restored.PasswordSalt = current.PasswordSalt;
+                restored.CookieSecret = current.CookieSecret;
+                store.Replace(restored);
+                Log.Info($"Restored a backup ({restored.Decks.Count} slideshows). Restarting.");
+                _ = Task.Delay(800).ContinueWith(_ => restart());
+                return Results.Ok(new { ok = true, decks = restored.Decks.Count });
+            }
+            catch (System.IO.InvalidDataException) { return Error("That file isn't a readable .zip backup."); }
+            catch (Exception ex) { Log.Error("Restore failed", ex); return Error("The backup couldn't be restored: " + ex.Message); }
+            finally
+            {
+                try { File.Delete(tmp); } catch { }
+                try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+            }
         });
 
         app.MapPost("/api/restart", () =>

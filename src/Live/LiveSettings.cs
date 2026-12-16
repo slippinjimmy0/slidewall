@@ -17,6 +17,24 @@ public sealed class LiveSettings
     public string Place { get; set; } = "";
 
     public int SecondsPerCard { get; set; } = 12;
+    /// <summary>The order cards come around in (card keys; any not listed follow in the standard order).</summary>
+    public List<string> CardOrder { get; set; } = new();
+    /// <summary>Cards that get their own time on screen, in seconds (the rest use SecondsPerCard).</summary>
+    public Dictionary<string, int> CardSeconds { get; set; } = new();
+    /// <summary>Font set for the cards and the scrolling message: standard, modern, friendly, bold, classic.</summary>
+    public string Font { get; set; } = "standard";
+    public static readonly string[] Fonts = { "standard", "modern", "friendly", "bold", "classic" };
+
+    /// <summary>Card keys in the order they come around.</summary>
+    public List<string> OrderedCardKeys()
+    {
+        var known = LiveCards.All.Select(c => c.Key).ToList();
+        return CardOrder.Where(known.Contains).Distinct().Concat(known.Where(k => !CardOrder.Contains(k))).ToList();
+    }
+
+    /// <summary>How long a card stays on screen.</summary>
+    public int SecondsFor(string card) =>
+        Math.Clamp(CardSeconds.TryGetValue(card, out var s) && s > 0 ? s : SecondsPerCard, 5, 300);
     /// <summary>Color theme for the cards: navy, charcoal, light, forest or burgundy.</summary>
     public string Theme { get; set; } = "navy";
     /// <summary>Optional accent color (#rrggbb) that overrides the theme's.</summary>

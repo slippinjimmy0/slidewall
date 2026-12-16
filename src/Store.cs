@@ -124,6 +124,12 @@ public sealed class Store
         File.Move(tmp, StatePath, true);
     }
 
+    /// <summary>Replaces all settings at once (restoring a backup). The caller restarts the program afterwards.</summary>
+    public void Replace(AppState state)
+    {
+        lock (_gate) { _state = state; Save(); }
+    }
+
     public string DeckDir(string id) => Path.Combine(DecksDir, id);
     public string SlidesDir(string id, int version) => Path.Combine(DeckDir(id), "v" + version);
     public string SlidePath(string id, int version, int number) => Path.Combine(SlidesDir(id, version), $"{number:D3}.png");

@@ -326,6 +326,15 @@ public sealed class PlayerWindow : Window
     }
     string? _tickerColors;
 
+    public void SetTickerFont(FontFamily font)
+    {
+        if (_tickerText.FontFamily == font) return;
+        _tickerText.FontFamily = font;
+        // Built-in ticker fonts are already semi-bold; Segoe UI needs it asked for.
+        _tickerText.FontWeight = font.Source == "Segoe UI" ? FontWeights.SemiBold : FontWeights.Normal;
+        RestartTicker();
+    }
+
     public void SetTicker(string? text)
     {
         if (text == _ticker) return;

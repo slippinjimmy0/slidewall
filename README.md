@@ -12,6 +12,7 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
   - in the room: **Ctrl+Alt+P** (press again to resume), or move the mouse and click **Pause the displays**, or use the tray icon
   - on the web page: pause for 30 min to 4 hours, until 7 AM tomorrow, or until resumed
   - a pause started in the room ends on its own after 2 hours (changeable under Settings), so nobody has to remember to turn the screens back on
+- **Download a backup** (under Settings) saves all the settings, slideshows and Live info in one file. **Restore from a backup** puts it all back, for example on a replacement PC; the password on that PC stays as it is.
 - **Watch it live** on each screen card opens that screen in a new browser tab. It mirrors the screen (same slide pictures, fades, scrolling message and peeks) rather than streaming screenshots, so it's smooth and light on the network.
 
 | After an upload, it asks where to show it | Each slideshow has a **Show on…** menu |
@@ -31,7 +32,11 @@ Any screen can show **Live info** instead of a slideshow (pick it in the screen'
 - "On this day": a few things that happened on today's date, from Wikipedia (grim ones are left out)
 - optional, off unless turned on: countdowns to dates you add, and birthdays and work anniversaries during their week
 
-Everything is set under **Live info screen** on the web page: zip code, which cards, seconds per card, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
+Everything is set under **Live info screen** on the web page: zip code, teams, news feeds, and a color theme (navy, charcoal, forest green, burgundy or light) with an optional highlight color. The weather cards can also match the sky outside: sunny, starry night, rain, snow, storms or fog. The weather icons can be Windows' own emoji (the default), Meteocons, 3D (Microsoft Fluent Emoji) or a simple flat set (Weather Icons). The icon sets are built in; their licenses (MIT, MIT and SIL OFL 1.1) are next to them in `src/web/icons`.
+
+The cards are shown as a gallery of small live pictures. Tick a card on or off, move it earlier or later with ◀ ▶, and give any card its own time (radar for 20 seconds, say); the rest use the usual seconds per card. Every screen times itself from the PC's clock, so Live info and the PowerPoints change together whenever their times divide evenly (10 and 20, 15 and 30).
+
+There are five font sets: Standard (Windows' Segoe UI), Modern (Inter), Friendly (Nunito), Bold (Oswald for titles and big numbers) and Classic (Lora for titles and big numbers). They apply to the cards and the scrolling message. The fonts are built in under the SIL Open Font License 1.1; see `src/web/fonts/README.txt`.
 
 Two extras work on every screen, not just Live info ones:
 

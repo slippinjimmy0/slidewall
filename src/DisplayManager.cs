@@ -269,14 +269,13 @@ public sealed class DisplayManager
         bool liveIsRadar = false;
         if (_live != null && state.Assignments.Values.Any(v => v == LiveSettings.ScreenId))
         {
-            string card = _live.CurrentCard(state, now);
+            var (card, into, _) = _live.CardAt(state, now);
             livePath = _live.PathFor(card);
             var frames = _live.FramesFor(card);
             if (frames is { Count: > 1 })
             {
                 // Radar loop: one frame a second, then a 2-second pause on the newest.
-                long sec = new DateTimeOffset(now, TimeSpan.Zero).ToUnixTimeSeconds() % Math.Clamp(live.SecondsPerCard, 5, 300);
-                livePath = frames[(int)Math.Min(sec % (frames.Count + 2), frames.Count - 1)];
+                livePath = frames[(int)Math.Min(into % (frames.Count + 2), frames.Count - 1)];
                 liveIsRadar = true;
             }
         }
@@ -292,6 +291,7 @@ public sealed class DisplayManager
                 var deck = deckId == null || isLive ? null : state.Decks.FirstOrDefault(d => d.Id == deckId);
                 bool hasSlides = deck is { Version: > 0, SlideCount: > 0 };
                 w.SetTickerColors(tickBg, tickInk, tickAccent);
+                w.SetTickerFont(Fonts.Ticker(live.Font, _store.DataDir));
                 w.SetTicker(ticker != "" && (live.TickerEverywhere || isLive) ? ticker : null);
 
                 // What this screen should draw: a warning, a Live info card, or a slide.
