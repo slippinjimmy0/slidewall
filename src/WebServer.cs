@@ -238,7 +238,7 @@ public static class WebServer
                     status = d.Status,
                     error = d.Error,
                     version = d.Version,
-                    thumb = d.Version > 0 ? $"/api/decks/{d.Id}/thumbs/1?v={d.Version}" : null,
+                    thumb = d.Version > 0 && d.SlideCount > 0 ? $"/api/decks/{d.Id}/thumbs/1?v={d.Version}" : null,
                     showingOn = s.Assignments.Where(a => a.Value == d.Id).Select(a => a.Key).OrderBy(k => k),
                 }),
             };

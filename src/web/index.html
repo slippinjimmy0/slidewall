@@ -130,6 +130,107 @@
   .step span { color: var(--muted); }
   @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
 
+  /* ---------- app layout: menu on the left, one page at a time on the right ---------- */
+  .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px; padding: 18px 12px; background: var(--card); border-right: 1px solid var(--line); z-index: 12; }
+  /* Short windows (a 1080p screen with Windows scaling at 125–150%): a tighter menu that still fits. */
+  @media (max-height: 760px) and (min-width: 861px) {
+    .side { gap: 8px; padding: 12px 10px; }
+    .brand { padding-bottom: 2px; }
+    .nav button { padding: 6px 12px; }
+    .side-foot { gap: 6px; padding-top: 10px; }
+    .side-foot .btn { padding-top: 6px; padding-bottom: 6px; }
+    .main { padding-top: 16px; }
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 6px; }
+  .brand h1 { font-size: 18px; margin: 0; font-weight: 700; }
+  .brand .sub { color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .logo-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .logo-mark svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.8; }
+  .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .nav button { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 9px 12px; border-radius: 9px; cursor: pointer; font-weight: 550; color: var(--muted); text-align: left; }
+  .nav button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .nav button:hover { background: var(--bg); color: var(--text); }
+  .nav button.on { background: var(--accent-soft); color: var(--accent); }
+  /* The menu can be made smaller (icons only); the choice is remembered in this browser. */
+  .side-toggle { margin-left: auto; flex: none; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .side-toggle:hover { color: var(--text); background: var(--bg); }
+  .side-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .side-foot .btn .ico { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  @media (min-width: 861px) {
+    .app { transition: grid-template-columns .15s ease; }
+    .app.collapsed { grid-template-columns: 68px 1fr; }
+    .app.collapsed .side { padding: 14px 8px; overflow: visible; }
+    .app.collapsed .brand { flex-direction: column; gap: 10px; padding: 0 0 4px; }
+    .app.collapsed .nav-h { font-size: 0; padding: 0; height: 1px; background: var(--line); margin: 8px 10px; }
+    .app.collapsed .status-box { padding: 6px; align-items: center; }
+    .app.collapsed .status-row { flex-direction: column; }
+    .app.collapsed .brand-text, .app.collapsed .nav span, .app.collapsed .nav i.beta, .app.collapsed .side-foot .lbl { display: none; }
+    .app.collapsed .side-toggle { margin: 0; }
+    .app.collapsed .side-toggle svg { transform: rotate(180deg); }
+    .app.collapsed .nav button { justify-content: center; padding: 10px 0; }
+    .app.collapsed .side-foot { align-items: center; }
+    .app.collapsed .side-foot .pill { font-size: 0; gap: 0; padding: 7px; align-self: center; }
+    .app.collapsed .side-foot .btn { display: grid; place-items: center; padding: 8px 0; }
+    .app.collapsed .side-foot .btn .ico { display: block; }
+    .app.collapsed .side-foot .menu { width: 100%; }
+  }
+  /* Short screens (like 1080p with Windows scaling at 175%): the small menu still fits without scrolling. */
+  @media (max-height: 620px) and (min-width: 861px) {
+    .app.collapsed .side { padding-top: 10px; padding-bottom: 10px; }
+    .app.collapsed .nav button { padding: 7px 0; }
+    .app.collapsed .nav-h { margin: 5px 10px; }
+    .app.collapsed .brand { gap: 6px; }
+  }
+  @media (max-width: 860px) { .side-toggle { display: none; } }
+  i.beta { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #9a5b00; background: #fff1d6; border: 1px solid #f5d79a; border-radius: 99px; padding: 1px 7px; margin-left: auto; line-height: 1.5; }
+  [data-theme=dark] i.beta { color: #ffd18a; background: rgba(255,180,60,.14); border-color: rgba(255,180,60,.35); }
+  .set .check i.beta { margin-left: 6px; vertical-align: 1px; }
+  .set .check { align-items: flex-start; }
+  .set .check input { margin-top: 3px; }
+  .nav-gap { flex: 1; min-height: 12px; }
+  .nav-h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 14px 12px 4px; opacity: .85; }
+  .status-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+  .status-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .icon-btn { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; flex: none; }
+  .icon-btn:hover { color: var(--text); }
+  .icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-btn .sun, [data-theme=dark] .theme-btn .moon { display: none; }
+  [data-theme=dark] .theme-btn .sun { display: block; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .side-foot { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+  .side-foot .pill { align-self: flex-start; }
+  .side-foot .btn { width: 100%; }
+  .side-foot .menu > .btn { width: 100%; }
+  .menu.up .menu-list { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
+  .app .theme-btn { position: static; }
+  .main { min-width: 0; padding: 24px 32px 40px; max-width: 1600px; width: 100%; }
+  /* No blinking text cursor on things you can't type in (e.g. with the browser's caret browsing on). */
+  body { caret-color: transparent; }
+  input, textarea, [contenteditable] { caret-color: auto; }
+  .view { display: none; }
+  .view.on { display: block; }
+  .vhead { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; min-height: 38px; }
+  .vhead h2 { font-size: 24px; margin: 0; font-weight: 700; }
+  .vhead .spacer { flex: 1; }
+  .vhint { color: var(--muted); margin: -6px 0 18px; max-width: 860px; }
+  .sh { font-size: 15px; margin: 0 0 10px; }
+  details.flat > summary { display: none; }
+  details.flat > .body { padding: 0; border: 0; }
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: sticky; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 10px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .brand .sub, .side-foot .pill, .nav-h { display: none; }
+    .status-box { flex-direction: row; border: 0; padding: 0; background: none; }
+    .nav { flex-direction: row; flex-wrap: wrap; order: 3; width: 100%; }
+    .nav button span { display: none; }
+    .nav-gap { display: none; }
+    .side-foot { flex-direction: row; border: 0; padding: 0; margin-left: auto; }
+    .side-foot .btn { width: auto; }
+    .menu.up .menu-list { bottom: auto; top: calc(100% + 4px); right: 0; left: auto; }
+    .main { padding: 16px 12px 40px; }
+  }
+
   .ask-box { max-width: 520px; margin-top: 12vh; }
   .ask-box p { color: var(--muted); margin: 0 0 16px; }
   .ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -176,6 +277,30 @@
   .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; padding: 22px 0 30px; font-size: 13px; color: var(--muted); }
   .foot a { color: var(--muted); text-decoration: none; }
   .foot a:hover { color: var(--text); text-decoration: underline; }
+  .sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; max-width: 1100px; align-items: start; }
+  .sets section { margin: 0; }
+  .set { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
+  .set.wide { grid-column: 1 / -1; }
+  .set h3 { margin: 0; font-size: 16px; }
+  .set p { margin: 0; }
+  .set .hint { color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .set .hint:empty { display: none; }
+  .set-ver { font-size: 15px; }
+  .set .check { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+  .set .check input { width: auto; }
+  .set-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .set-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; max-width: 360px; }
+  .set-field select { width: 100%; font-weight: 400; }
+  .set-form { display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+  .set-form input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
+  .set.about { flex-direction: row; flex-wrap: wrap; gap: 8px 22px; padding: 14px 22px; color: var(--muted); font-size: 13px; }
+  .set.about a { color: var(--muted); }
+  .set.about a:hover { color: var(--text); }
+  .row.about { color: var(--muted); font-size: 13px; gap: 6px 18px; flex-wrap: wrap; align-items: center; }
+  .row.about a { color: var(--muted); }
+  .row.about a:hover { color: var(--text); }
+  /* "Updated to version …" shows on the Screens page only. */
+  .main:not([data-v="screens"]) > #whatsNew { display: none; }
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 6px 0 12px; }
   .sw { border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 5px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--text); font: inherit; }
   .sw.on { outline: 2.5px solid #2563eb; outline-offset: 1px; }
@@ -216,13 +341,14 @@
   summary { cursor: pointer; font-weight: 600; }
   details .body { padding: 12px 0 4px; display: flex; flex-direction: column; gap: 10px; }
   details input[type=password] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); width: 220px; max-width: 100%; }
-  .log { font: 12px/1.5 Consolas, ui-monospace, monospace; background: var(--bg); border-radius: 8px; padding: 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; }
+  .log { font: 12px/1.5 Consolas, ui-monospace, monospace; background: var(--bg); border-radius: 8px; padding: 10px; overflow-x: auto; white-space: pre-wrap; }
   .help li { margin-bottom: 4px; }
   kbd { font: 12px Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
 
   .menu { position: relative; }
   .menu-list { position: absolute; right: 0; top: calc(100% + 6px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; z-index: 10; min-width: 220px; display: none; }
   .menu.open .menu-list { display: block; }
+  .menu-list.flip { right: auto; left: 0; }
   .menu-list button, .menu-list a { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px; border-radius: 7px; cursor: pointer; color: var(--text); text-decoration: none; font-size: 14px; white-space: nowrap; }
   .menu-list button:hover, .menu-list a:hover { background: var(--accent-soft); }
   .menu-list .danger { color: var(--bad); }
@@ -231,6 +357,7 @@
 
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: flex-start; justify-content: center; padding: 30px 16px; z-index: 20; overflow: auto; }
   .modal.open { display: flex; }
+  body:has(.modal.open) { overflow: hidden; }   /* one scroll bar: the open box's, not the page's too */
   .modal-box { background: var(--card); border-radius: var(--radius); padding: 18px; width: 100%; max-width: 1000px; }
   .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
   .modal-head h3 { margin: 0; flex: 1; font-size: 17px; }
@@ -272,30 +399,46 @@
   </form>
 </div>
 
-<div id="appView" class="wrap hidden">
-  <header>
-    <div>
-      <h1>Conference Room Displays</h1>
-      <div class="sub" id="sub"></div>
+<div id="appView" class="app hidden">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="8" height="6" rx="1.2"/><rect x="13.5" y="5" width="8" height="6" rx="1.2"/><rect x="8" y="13" width="8" height="6" rx="1.2"/></svg></div>
+      <div class="brand-text"><h1>SlideWall</h1><div class="sub" id="sub"></div></div>
+      <button class="side-toggle" id="sideToggle" type="button" title="Make the menu smaller" aria-label="Make the menu smaller"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     </div>
-    <span class="pill" id="statusPill"></span>
-    <div class="spacer"></div>
-    <button class="btn theme-btn" data-theme-toggle type="button"></button>
-    <button class="btn" id="identifyBtn" title="Shows each screen's name in big letters on the screens for a few seconds">Which screen is which?</button>
-    <div class="menu" id="pauseMenu">
-      <button class="btn warn" id="pauseBtn" data-menu>Pause screens ▾</button>
-      <div class="menu-list">
-        <button data-min="30">For 30 minutes</button>
-        <button data-min="60">For 1 hour</button>
-        <button data-min="120">For 2 hours</button>
-        <button data-min="240">For 4 hours</button>
-        <button data-min="morning">Until tomorrow at 7 AM</button>
-        <button data-min="0">Until I resume them</button>
+    <nav class="nav" id="nav">
+      <button data-nav="screens"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Screens</span></button>
+      <div class="nav-h">What to show</div>
+      <button data-nav="live"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Live info</span></button>
+      <button data-nav="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>PowerPoint files</span></button>
+      <div class="nav-gap"></div>
+      <button data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+      <button data-nav="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg><span>Help</span></button>
+      <button data-nav="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Activity log</span></button>
+    </nav>
+    <div class="side-foot">
+      <div class="status-box">
+        <div class="status-row">
+          <span class="pill" id="statusPill"></span>
+          <button class="icon-btn theme-btn" data-theme-toggle type="button"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="lbl sr"></span></button>
+        </div>
+        <div class="menu up" id="pauseMenu">
+          <button class="btn warn" id="pauseBtn" data-menu title="Pause screens"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg><span class="lbl">Pause screens ▾</span></button>
+          <div class="menu-list">
+            <button data-min="30">For 30 minutes</button>
+            <button data-min="60">For 1 hour</button>
+            <button data-min="120">For 2 hours</button>
+            <button data-min="240">For 4 hours</button>
+            <button data-min="morning">Until tomorrow at 7 AM</button>
+            <button data-min="0">Until I resume them</button>
+          </div>
+        </div>
+        <button class="btn primary hidden" id="resumeBtn" title="Resume screens"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="lbl">Resume screens</span></button>
       </div>
     </div>
-    <button class="btn primary hidden" id="resumeBtn">Resume screens</button>
-  </header>
+  </aside>
 
+  <main class="main">
   <div class="whatsnew hidden" id="whatsNew" role="status">
     <div class="wn-head"><b id="wnTitle"></b><button class="wn-x" id="wnClose" type="button" title="Close" aria-label="Close what's new">✕</button></div>
     <div class="wn-body" id="wnBody"></div>
@@ -307,28 +450,36 @@
     <button class="btn primary" id="resumeBtn2">Resume now</button>
   </div>
   <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
+  <section class="steps hidden" id="steps"><button class="hidden" id="stepsHide"></button></section>
 
-  <section class="steps hidden" id="steps">
-    <div class="step"><div class="n">1</div><div><b>Add a PowerPoint</b><br><span>Drag it into the Slideshow library below.</span></div></div>
-    <div class="step"><div class="n">2</div><div><b>Pick a screen</b><br><span>It asks where to show it. Slides are ready in a minute or two.</span></div></div>
-    <div class="step"><div class="n">3</div><div><b>Updating it later?</b><br><span>Drop in the new file. If the name matches, it replaces the old one on the same screens.</span></div></div>
-    <button class="btn small" id="stepsHide">Got it</button>
-  </section>
-
-  <section>
-    <h2>What's on each screen</h2>
-    <p class="hint">Pick a slideshow for each screen. The screens change within a few seconds. Click a screen's name to rename it.</p>
+  <div class="view" data-view="screens">
+    <div class="vhead"><h2>Screens</h2><div class="spacer"></div><button class="btn" id="identifyBtn" title="Shows each screen's name in big letters on the screens for a few seconds">Which screen is which?</button></div>
+    <section>
+    <p class="hint">Pick what each screen shows: a PowerPoint slideshow or Live info. The screens change within a few seconds. Click a screen's name to rename it.</p>
     <div class="monitors" id="monitors"></div>
     <div class="allbar">
       <b>Same on every screen:</b>
       <select id="allSelect"></select>
       <button class="btn" id="allBtn">Apply to all</button>
     </div>
-  </section>
+    </section>
+  </div>
 
-  <section>
-    <h2>Slideshow library</h2>
-    <p class="hint">Add PowerPoint files here. To update one (like a new week's calendar), just drop in the new file, or use <b>Replace with updated file</b>. It stays on the same screens.</p>
+  <div class="view" data-view="live">
+    <div class="vhead"><h2>Live info</h2></div>
+    <p class="vhint">Weather, news, sports scores and more, always up to date. To show them on a screen, pick <b>Live info</b> for it under Screens.</p>
+    <section>
+    <details id="liveDetails" class="flat">
+      <summary>Live info</summary>
+      <div class="body" id="liveBody">Loading…</div>
+    </details>
+    </section>
+  </div>
+
+  <div class="view" data-view="ppt">
+    <div class="vhead"><h2>PowerPoint files</h2></div>
+    <p class="vhint">Drop in a PowerPoint file and it becomes a slideshow you can put on a screen. To update one (like a new week's calendar), drop in the new file or use <b>Replace with updated file</b>; it stays on the same screens.</p>
+    <section>
     <div class="drop" id="drop">
       <div class="grow">Drag a PowerPoint file here, or</div>
       <label class="secs">Seconds per slide <input type="number" id="uploadSecs" min="2" max="3600" value="10"></label>
@@ -337,18 +488,84 @@
     </div>
     <div class="progress" id="progress"><div></div></div>
     <div class="decks" id="decks"></div>
-  </section>
+    </section>
+  </div>
 
-  <section>
-    <details id="liveDetails">
-      <summary>Live info screen: weather, news, sports scores and more</summary>
-      <div class="body" id="liveBody">Loading…</div>
-    </details>
-  </section>
+  <div class="view" data-view="settings">
+    <div class="vhead"><h2>Settings</h2></div>
+    <div class="sets">
+      <section class="set wide">
+        <h3>Updates</h3>
+        <p class="set-ver">Version <b id="verNow"></b></p>
+        <p id="updResult" class="hint"></p>
+        <label class="check"><input type="checkbox" id="autoUpdate"> Install updates automatically overnight (around 3 AM)</label>
+        <div class="set-btns">
+          <button class="btn" id="updateBtn">Check for updates now</button>
+          <button class="btn hidden" id="rollbackBtn"></button>
+        </div>
+        <label class="set-field">Which versions to get
+          <select id="testVersions">
+            <option value="">Regular versions</option>
+            <option value="1">Test versions (try new features early)</option>
+          </select>
+        </label>
+        <p class="hint">Test versions have new features that are still being worked on. Switch back any time; slideshows and settings are kept.</p>
+      </section>
 
-  <section>
-    <details>
-      <summary>Using the screens in a meeting</summary>
+      <section class="set">
+        <h3>Pausing</h3>
+        <p class="hint">When someone pauses the screens from the room, the slides come back on their own after:</p>
+        <label class="set-field">
+          <select id="defaultPause">
+            <option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
+            <option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option>
+            <option value="480">8 hours</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="set">
+        <h3>Password</h3>
+        <p class="hint">The password for this page.</p>
+        <form id="pwForm" class="set-form">
+          <input type="password" id="pwCur" placeholder="Current password" autocomplete="current-password" required>
+          <input type="password" id="pwNew" placeholder="New password" autocomplete="new-password" required>
+          <div><button class="btn" type="submit">Change password</button></div>
+        </form>
+      </section>
+
+      <section class="set">
+        <h3>Backup</h3>
+        <p class="hint">A backup has all the settings, slideshows and Live info. If this PC is ever replaced, install SlideWall on the new one and restore it there. Your password stays the same when restoring.</p>
+        <div class="set-btns">
+          <a class="btn" href="/api/backup" download>Download a backup</a>
+          <button class="btn" id="restoreBtn">Restore from a backup…</button>
+          <input type="file" id="restoreFile" accept=".zip" class="hidden">
+        </div>
+      </section>
+
+      <section class="set">
+        <h3>Display program</h3>
+        <p class="hint">Restarting takes about 10 seconds; the screens come back on their own.</p>
+        <div class="set-btns">
+          <button class="btn" id="restartBtn">Restart the display program</button>
+          <button class="btn" id="logoutBtn">Sign out</button>
+        </div>
+      </section>
+
+      <section class="set wide about">
+        <span>SlideWall <b id="footVer"></b></span>
+        <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works ↗</a>
+        <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new ↗</a>
+        <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub ↗</a>
+      </section>
+    </div>
+  </div>
+
+  <div class="view" data-view="help">
+    <div class="vhead"><h2>Help</h2></div>
+    <section>
+      <h3 class="sh">Using the screens in a meeting</h3>
       <div class="body help">
         <ul style="margin:0;padding-left:20px">
           <li>At the conference room PC, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, or move the mouse and click <b>Pause the displays</b>. The slideshows get out of the way.</li>
@@ -356,71 +573,25 @@
           <li>The blue three-screen icon near the clock on that PC also has Pause and Resume.</li>
           <li>To skip a slide without deleting it, hide it in PowerPoint (right-click the slide, <b>Hide Slide</b>) and replace the file here.</li>
         </ul>
-        <div><button class="btn small" id="stepsShow">Show the 3 steps again</button></div>
+        <button class="hidden" id="stepsShow"></button>
       </div>
-    </details>
-    <details>
-      <summary>Settings</summary>
-      <div class="body">
-        <div class="row">When someone pauses from the room, bring the slides back after
-          <select id="defaultPause" style="width:auto">
-            <option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
-            <option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option>
-            <option value="480">8 hours</option>
-          </select>
-        </div>
-        <form class="row" id="pwForm">
-          Change password:
-          <input type="password" id="pwCur" placeholder="Current password" autocomplete="current-password" required>
-          <input type="password" id="pwNew" placeholder="New password" autocomplete="new-password" required>
-          <button class="btn" type="submit">Change</button>
-        </form>
-        <div class="row">
-          <span>Software version <b id="verNow"></b>. <span id="updResult" class="hint"></span></span>
-        </div>
-        <div class="row">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="autoUpdate" style="width:auto"> Install updates automatically overnight (around 3 AM)
-          </label>
-          <button class="btn" id="updateBtn">Check for updates now</button>
-          <button class="btn hidden" id="rollbackBtn"></button>
-        </div>
-        <div class="row">
-          <label style="display:flex;align-items:center;gap:8px">Versions:
-            <select id="testVersions" style="width:auto">
-              <option value="">Regular versions</option>
-              <option value="1">Test versions (try new features early)</option>
-            </select>
-          </label>
-          <span class="hint">Test versions have new features that are still being worked on. Switch back any time; slideshows and settings are kept.</span>
-        </div>
-        <div class="row">
-          <a class="btn" href="/api/backup" download>Download a backup</a>
-          <button class="btn" id="restoreBtn">Restore from a backup…</button>
-          <input type="file" id="restoreFile" accept=".zip" class="hidden">
-          <span class="hint">A backup has all the settings, slideshows and Live info. If this PC is ever replaced, install SlideWall on the new one and restore it there. Your password stays the same when restoring.</span>
-        </div>
-        <div class="row">
-          <button class="btn" id="restartBtn">Restart the display program</button>
-          <button class="btn" id="logoutBtn">Sign out</button>
-        </div>
-      </div>
-    </details>
-    <details id="logDetails">
+    </section>
+  </div>
+
+  <div class="view" data-view="log">
+    <div class="vhead"><h2>Activity log</h2></div>
+    <section>
+    <details id="logDetails" class="flat">
       <summary>Activity log</summary>
       <div class="body">
         <div class="row"><a class="btn small" href="/api/log/download">Download all logs (last 14 days)</a></div>
         <div class="log" id="log">Loading…</div>
       </div>
     </details>
-  </section>
-  <footer class="foot">
-    <span>SlideWall <span id="footVer"></span></span>
-    <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works</a>
-    <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new</a>
-    <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub</a>
-    <a href="#" id="footTop">Back to top ↑</a>
-  </footer>
+    </section>
+  </div>
+
+  </main>
 </div>
 
 <div class="modal" id="previewModal">
@@ -459,6 +630,7 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500);
 }
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function fmtWhen(iso) {
@@ -514,14 +686,23 @@ document.addEventListener('click', e => {
   const menu = trigger ? trigger.parentElement : null;
   const wasOpen = menu?.classList.contains('open');
   document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
-  if (menu && !wasOpen) menu.classList.add('open');
+  if (menu && !wasOpen) {
+    menu.classList.add('open');
+    // A list that would run off the left side of the page (or under the menu bar) opens to the right instead.
+    const list = menu.querySelector('.menu-list');
+    if (list && !menu.classList.contains('up')) {
+      list.classList.remove('flip');
+      const edge = document.querySelector('.main')?.getBoundingClientRect().left ?? 0;
+      if (list.getBoundingClientRect().left < Math.max(8, edge)) list.classList.add('flip');
+    }
+  }
 });
 
 // ---------- light / dark toggle ----------
 function paintThemeButtons() {
   const dark = document.documentElement.dataset.theme === 'dark';
   document.querySelectorAll('[data-theme-toggle]').forEach(b => {
-    b.textContent = dark ? '☀ Light mode' : '☾ Dark mode';
+    (b.querySelector('.lbl') || b).textContent = dark ? '☀ Light mode' : '☾ Dark mode';
     b.title = dark ? 'Switch to the light theme' : 'Switch to the dark theme';
   });
 }
@@ -532,6 +713,21 @@ document.querySelectorAll('[data-theme-toggle]').forEach(b => b.addEventListener
   paintThemeButtons();
 }));
 paintThemeButtons();
+
+// ---------- smaller menu (icons only), remembered in this browser ----------
+function setSide(small) {
+  document.querySelector('.app').classList.toggle('collapsed', small);
+  const t = $('#sideToggle'), label = small ? 'Make the menu bigger' : 'Make the menu smaller';
+  t.title = label; t.setAttribute('aria-label', label);
+}
+document.querySelectorAll('#nav button').forEach(b => { if (!b.title) b.title = b.querySelector('span')?.textContent || ''; });
+// Not chosen yet: small on narrow windows (like a 1080p screen with Windows scaling at 175%).
+try { const v = localStorage.getItem('slidewall-side'); setSide(v === 'small' || (v === null && innerWidth < 1280)); } catch {}
+$('#sideToggle').addEventListener('click', () => {
+  const small = !document.querySelector('.app').classList.contains('collapsed');
+  setSide(small);
+  try { localStorage.setItem('slidewall-side', small ? 'small' : 'big'); } catch {}
+});
 
 // ---------- sign in ----------
 async function boot() {
@@ -575,7 +771,8 @@ function showApp() {
   $('#loginView').classList.add('hidden');
   $('#appView').classList.remove('hidden');
   let stepsHidden = false; try { stepsHidden = !!localStorage.getItem('slidewall-steps-hidden'); } catch {}
-  $('#steps').classList.toggle('hidden', stepsHidden);
+  $('#steps').classList.add('hidden');
+  showView(location.hash.slice(1) || localStorage.getItem('slidewall-view') || 'screens');
   refresh();
   clearInterval(pollTimer);
   pollTimer = setInterval(refresh, 3000);
@@ -635,10 +832,12 @@ async function refresh() {
   }
 }
 
+function deckGroups(selected) {
+  const opt = d => `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`;
+  return state.decks.filter(d => d.version > 0).map(opt).join('');
+}
 function deckOptions(selected, noneLabel) {
-  const ready = state.decks.filter(d => d.version > 0);
-  return `<option value="">${esc(noneLabel)}</option>` + ready.map(d =>
-    `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+  return `<option value="">${esc(noneLabel)}</option>` + deckGroups(selected) +
     `<option value="live" ${selected === 'live' ? 'selected' : ''}>Live info (weather, news, scores…)</option>`;
 }
 
@@ -659,6 +858,7 @@ function render() {
   renderWhatsNew(s.whatsNew);
   $('#verNow').textContent = s.version + (/-/.test(s.version) ? ' (test version)' : '');
   if (!busy($('#testVersions').parentElement)) $('#testVersions').value = s.testVersions ? '1' : '';
+
   $('#footVer').textContent = s.version;
   if (!busy($('#autoUpdate').parentElement)) $('#autoUpdate').checked = s.autoUpdate;
   $('#updResult').textContent = s.updateChecking ? 'Checking for updates…'
@@ -694,7 +894,7 @@ function render() {
   if (!busy(allSel.parentElement)) {
     const cur = allSel.value;
     allSel.innerHTML = `<option value="" disabled ${cur ? '' : 'selected'}>Choose a slideshow…</option>` +
-      s.decks.filter(d => d.version > 0).map(d => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+      deckGroups(cur) +
       `<option value="live" ${cur === 'live' ? 'selected' : ''}>Live info (weather, news, scores…)</option>` +
       `<option value="__off" ${cur === '__off' ? 'selected' : ''}>Nothing (all screens off)</option>`;
   }
@@ -702,7 +902,8 @@ function render() {
   // Library
   const decks = $('#decks');
   if (!busy(decks)) {
-    decks.innerHTML = s.decks.length ? s.decks.map(d => {
+    const ppts = s.decks;
+    decks.innerHTML = ppts.length ? ppts.map(d => {
       const status = d.status === 'ready' ? '' :
         d.status === 'error' ? `<span class="badge error">Couldn't convert</span>` :
         `<span class="badge work">${d.status === 'queued' ? 'Waiting to convert…' : 'Converting…'}</span>`;
@@ -741,8 +942,9 @@ function render() {
           </div>
         </div>
       </div>`;
-    }).join('') : '<div class="empty">No slideshows yet. Upload a PowerPoint to get started.</div>';
+    }).join('') : '<div class="empty">No PowerPoint files yet.</div>';
   }
+
 }
 
 // ---------- monitor actions ----------
@@ -882,7 +1084,7 @@ function upload(file, deckId) {
 }
 
 // ---------- library actions ----------
-$('#decks').addEventListener('click', async e => {
+const libraryClick = async e => {
   const t = e.target.closest('button,[data-preview]'); if (!t || 'menu' in t.dataset) return;
   const d = id => state.decks.find(x => x.id === id);
   try {
@@ -907,11 +1109,14 @@ $('#decks').addEventListener('click', async e => {
         buttons: [{ label: 'Delete it', value: true }, { label: 'Keep it', value: false, primary: true }],
       });
       if (!ok) return;
-      await api('DELETE', `/api/decks/${deck.id}`); toast('Deleted'); refresh();
+      await api('DELETE', `/api/decks/${deck.id}`); toast('Deleted');
+
+      refresh();
     }
     else if (t.dataset.preview) openPreview(d(t.dataset.preview));
   } catch (err) { toast(err.message); }
-});
+};
+$('#decks').addEventListener('click', libraryClick);
 $('#decks').addEventListener('change', async e => {
   const n = e.target.dataset.deckName, s = e.target.dataset.deckSecs;
   try {
@@ -947,6 +1152,7 @@ $('#pwForm').addEventListener('submit', async e => {
     $('#pwCur').value = $('#pwNew').value = ''; toast('Password changed');
   } catch (err) { toast(err.message); }
 });
+
 $('#autoUpdate').addEventListener('change', async e => {
   try { await api('PUT', '/api/settings', { autoUpdate: e.target.checked }); toast('Saved'); e.target.blur(); refresh(); }
   catch (err) { toast(err.message); }
@@ -1007,7 +1213,6 @@ $('#restoreFile').addEventListener('change', async e => {
     setTimeout(() => location.reload(), 9000);
   } catch (err) { toast(err.message); }
 });
-$('#footTop').addEventListener('click', e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); });
 $('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/auth/logout'); showLogin(false); });
 $('#logDetails').addEventListener('toggle', async e => {
   if (!e.target.open) return;
@@ -1301,7 +1506,7 @@ function renderLive() {
     </div>`;
 
   $('#liveBody').innerHTML = `
-    <p class="live-intro">Pick <b>Live info</b> in a screen's dropdown at the top of this page to show these cards on it.
+    <p class="live-intro">Pick <b>Live info</b> for a screen under <a href="#screens" data-nav-link="screens">Screens</a> to show these cards on it.
       ${usedBy.length ? `Showing now on: <b>${esc(usedBy.join(', '))}</b>.` : 'No screen is showing it yet.'}</p>
     ${live.problem ? `<div class="live-problem">${esc(live.problem)}</div>` : ''}
     <div class="ltabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-ltab="${k}" class="${liveTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -1410,6 +1615,7 @@ $('#liveBody').addEventListener('click', async e => {
     if (!/^https?:\/\//i.test(url)) return toast('Paste the full feed address, starting with https://');
     L.localNews.push({ name: $('#liveFeedName').value.trim(), url }); return saveLive('News feed added');
   }
+
   if (t.id === 'liveCdAdd') {
     const title = $('#liveCdTitle').value.trim(), date = $('#liveCdDate').value;
     if (!title || !date) return toast('Type what it is and pick the date.');
@@ -1535,6 +1741,30 @@ $('#liveBody').addEventListener('keydown', e => {
 });
 
 boot().catch(() => showLogin(false));
+</script>
+<script>
+// ---------- pages (the menu on the left) ----------
+const VIEWS = ['screens', 'live', 'ppt', 'settings', 'help', 'log'];
+let curView = null, curHash = null;
+function showView(v, push) {
+  if (!VIEWS.includes(v)) v = 'screens';
+  const hash = v;
+  if (hash === curHash) return;
+  curView = v; curHash = hash;
+  document.querySelector('.main').dataset.v = v;
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('on', el.dataset.view === v));
+  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === v));
+  if (location.hash.slice(1) !== hash) push ? history.pushState(null, '', '#' + hash) : history.replaceState(null, '', '#' + hash);
+  try { localStorage.setItem('slidewall-view', v); } catch {}
+  if (v === 'live') { const d = $('#liveDetails'); if (!d.open) d.open = true; else fitThumbs(); }
+  if (v === 'log') { const d = $('#logDetails'); if (!d.open) d.open = true; }
+
+  window.scrollTo(0, 0);
+}
+$('#nav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) showView(b.dataset.nav, true); });
+window.addEventListener('popstate', () => showView(location.hash.slice(1) || 'screens'));
+
+
 </script>
 </body>
 </html>
