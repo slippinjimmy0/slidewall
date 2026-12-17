@@ -342,7 +342,9 @@
   details .body { padding: 12px 0 4px; display: flex; flex-direction: column; gap: 10px; }
   details input[type=password] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); width: 220px; max-width: 100%; }
   .log { font: 12px/1.5 Consolas, ui-monospace, monospace; background: var(--bg); border-radius: 8px; padding: 10px; overflow-x: auto; white-space: pre-wrap; }
-  .help li { margin-bottom: 4px; }
+  .help li { margin-bottom: 6px; }
+  .help ul { margin: 0; padding-left: 20px; line-height: 1.5; }
+  .help a { color: var(--accent); }
   kbd { font: 12px Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
 
   .menu { position: relative; }
@@ -564,18 +566,68 @@
 
   <div class="view" data-view="help">
     <div class="vhead"><h2>Help</h2></div>
-    <section>
-      <h3 class="sh">Using the screens in a meeting</h3>
-      <div class="body help">
-        <ul style="margin:0;padding-left:20px">
+    <div class="sets help">
+      <section class="set wide">
+        <h3>Using the screens in a meeting</h3>
+        <ul>
           <li>At the conference room PC, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, or move the mouse and click <b>Pause the displays</b>. The slideshows get out of the way.</li>
           <li>They come back on their own after <b id="helpMins">2 hours</b>, or sooner by pressing <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> again or using Resume on this page.</li>
+          <li>From this page, use <b>Pause screens</b> at the bottom of the menu on the left. Pick how long, or <b>Until I resume them</b>.</li>
           <li>The blue three-screen icon near the clock on that PC also has Pause and Resume.</li>
+        </ul>
+      </section>
+
+      <section class="set">
+        <h3>Putting something on a screen</h3>
+        <ul>
+          <li>Go to <a href="#screens" data-nav-link="screens">Screens</a> and pick what each screen shows from the list under it. It changes within a few seconds.</li>
+          <li><b>Same on every screen</b> at the bottom puts one thing on all of them at once.</li>
+          <li>Not sure which screen is which? Click <b>Which screen is which?</b> and each screen shows its name in big letters.</li>
+          <li>Click a screen's name to rename it. If the screens on this page aren't in the same order as on the wall, use the ◀ ▶ arrows to move them.</li>
+          <li><b>Watch it live</b> opens what that screen is showing right now, in a new tab.</li>
+        </ul>
+      </section>
+
+      <section class="set">
+        <h3>PowerPoint files</h3>
+        <ul>
+          <li>Go to <a href="#ppt" data-nav-link="ppt">PowerPoint files</a> and drag a file onto the box (or click <b>Choose file…</b>). Then pick which screen it goes on.</li>
+          <li>To update one, like a new week's calendar, drop in the new file with the same name, or use <b>Replace with updated file</b>. It stays on the same screens.</li>
+          <li>Change <b>Seconds per slide</b> next to a file to make its slides stay up longer or shorter.</li>
           <li>To skip a slide without deleting it, hide it in PowerPoint (right-click the slide, <b>Hide Slide</b>) and replace the file here.</li>
+          <li>Click a file's picture to see all of its slides.</li>
+        </ul>
+      </section>
+
+      <section class="set">
+        <h3>Live info</h3>
+        <ul>
+          <li>Weather, radar, news, traffic, sports scores, stocks, quotes, countdowns and birthdays, always up to date. Pick <b>Live info</b> for a screen under Screens to show it.</li>
+          <li><b>Cards</b> picks which cards are shown and in what order. <b>What's on them</b> sets your location, teams, news, countdowns and so on.</li>
+          <li><b>Look</b> picks the colors and the text size. <b>Message &amp; alerts</b> scrolls a message along the bottom of the screens, and can show severe weather warnings on every screen.</li>
+        </ul>
+      </section>
+
+      <section class="set">
+        <h3>If something looks wrong</h3>
+        <ul>
+          <li>A screen is blank or stuck: go to <a href="#settings" data-nav-link="settings">Settings</a> and click <b>Restart the display program</b>. The screens come back in about 10 seconds.</li>
+          <li>If this page says the display PC isn't responding, give it a minute. It restarts itself.</li>
+          <li>SlideWall updates itself overnight. If something broke after an update, Settings has a button to go back to the version before.</li>
+          <li>The <a href="#log" data-nav-link="log">Activity log</a> shows what happened and when, which helps when asking for help.</li>
+        </ul>
+      </section>
+
+      <section class="set">
+        <h3>Getting to this page</h3>
+        <ul>
+          <li>From any computer on the office network, open <b id="helpAddr"></b> in a web browser.</li>
+          <li>The password can be changed in <a href="#settings" data-nav-link="settings">Settings</a>. <b>Sign out</b> is there too.</li>
+          <li>The light/dark button at the bottom of the menu only changes how this page looks, not the screens.</li>
         </ul>
         <button class="hidden" id="stepsShow"></button>
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
 
   <div class="view" data-view="log">
@@ -854,6 +906,7 @@ function render() {
     ? `The screens are paused. Slides come back ${/^\d/.test(fmtWhen(s.resumeAt)) ? 'at ' : ''}${fmtWhen(s.resumeAt)}.`
     : 'The screens are paused until someone resumes them.';
   $('#helpMins').textContent = prettyMins(s.defaultPauseMinutes);
+  $('#helpAddr').textContent = location.origin.replace(/^https?:\/\//, 'http://');
   if (!busy($('#defaultPause').parentElement)) $('#defaultPause').value = String(s.defaultPauseMinutes);
   renderWhatsNew(s.whatsNew);
   $('#verNow').textContent = s.version + (/-/.test(s.version) ? ' (test version)' : '');
