@@ -132,7 +132,16 @@
 
   /* ---------- app layout: menu on the left, one page at a time on the right ---------- */
   .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
-  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 14px; padding: 18px 12px; background: var(--card); border-right: 1px solid var(--line); z-index: 12; }
+  .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 18px 12px; background: var(--card); border-right: 1px solid var(--line); z-index: 12; }
+  /* Short windows (a 1080p screen with Windows scaling at 125–150%): a tighter menu that still fits. */
+  @media (max-height: 760px) and (min-width: 861px) {
+    .side { gap: 8px; padding: 12px 10px; }
+    .brand { padding-bottom: 2px; }
+    .nav button { padding: 6px 12px; }
+    .side-foot { gap: 6px; padding-top: 10px; }
+    .side-foot .btn { padding-top: 6px; padding-bottom: 6px; }
+    .main { padding-top: 16px; }
+  }
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 6px; }
   .brand h1 { font-size: 18px; margin: 0; font-weight: 700; }
   .brand .sub { color: var(--muted); font-size: 12px; line-height: 1.3; }
@@ -150,7 +159,10 @@
   .side-foot .menu > .btn { width: 100%; }
   .menu.up .menu-list { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
   .app .theme-btn { position: static; }
-  .main { min-width: 0; padding: 24px 32px 40px; max-width: 1320px; width: 100%; }
+  .main { min-width: 0; padding: 24px 32px 40px; max-width: 1600px; width: 100%; }
+  /* No blinking text cursor on things you can't type in (e.g. with the browser's caret browsing on). */
+  body { caret-color: transparent; }
+  input, textarea, [contenteditable] { caret-color: auto; }
   .view { display: none; }
   .view.on { display: block; }
   .vhead { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; min-height: 38px; }
@@ -209,6 +221,7 @@
   .ed-add { margin-left: 26px; }
   .fr { position: relative; aspect-ratio: 16/9; overflow: hidden; background: #fff; }
   .ed-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .ed-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .ed-prev { border-radius: 10px; box-shadow: 0 0 0 1px var(--line), var(--shadow); width: min(100%, 760px, calc((100vh - 330px) * 16 / 9)); min-width: 320px; }
   .ed-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .ed-bar b { font-size: 15px; margin-right: 6px; }
@@ -241,6 +254,16 @@
   .tpl b { font-size: 14px; }
   .tpl span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
   .modal-box.wide { max-width: 1040px; width: calc(100vw - 40px); }
+  /* Wide windows: the preview stays in view on the left while you type in the boxes on the right. */
+  @media (min-width: 1180px) {
+    .ed-body { grid-template-columns: 160px minmax(0, 1fr); gap: 16px; }
+    .ed-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(400px, 1fr); gap: 12px 20px; align-items: start; }
+    .ed-left { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .ed-left .ed-prev { width: 100%; min-width: 0; }
+    .ed-main > .ed-form { max-width: none; }
+    .ed-main > .ed-form:only-child { grid-column: 1 / -1; }
+    table.grid input { min-width: 70px; }
+  }
   @media (max-width: 860px) {
     .ed-body { grid-template-columns: 1fr; }
     .ed-strip { position: static; flex-direction: row; overflow-x: auto; max-height: none; }
@@ -293,6 +316,11 @@
   .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; padding: 22px 0 30px; font-size: 13px; color: var(--muted); }
   .foot a { color: var(--muted); text-decoration: none; }
   .foot a:hover { color: var(--text); text-decoration: underline; }
+  .row.about { color: var(--muted); font-size: 13px; gap: 6px 18px; flex-wrap: wrap; align-items: center; }
+  .row.about a { color: var(--muted); }
+  .row.about a:hover { color: var(--text); }
+  /* "Updated to version …" shows on the Screens page only. */
+  .main:not([data-v="screens"]) > #whatsNew { display: none; }
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 6px 0 12px; }
   .sw { border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 5px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--text); font: inherit; }
   .sw.on { outline: 2.5px solid #2563eb; outline-offset: 1px; }
@@ -539,6 +567,12 @@
           <button class="btn" id="restartBtn">Restart the display program</button>
           <button class="btn" id="logoutBtn">Sign out</button>
         </div>
+        <div class="row about">
+          <span>SlideWall <b id="footVer"></b></span>
+          <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works ↗</a>
+          <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new ↗</a>
+          <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
       </div>
     </section>
   </div>
@@ -572,13 +606,6 @@
     </section>
   </div>
 
-  <footer class="foot">
-    <span>SlideWall <span id="footVer"></span></span>
-    <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works</a>
-    <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new</a>
-    <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub</a>
-    <a href="#" id="footTop" class="hidden">Back to top ↑</a>
-  </footer>
   </main>
 </div>
 
@@ -1187,7 +1214,6 @@ $('#restoreFile').addEventListener('change', async e => {
     setTimeout(() => location.reload(), 9000);
   } catch (err) { toast(err.message); }
 });
-$('#footTop').addEventListener('click', e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); });
 $('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/auth/logout'); showLogin(false); });
 $('#logDetails').addEventListener('toggle', async e => {
   if (!e.target.open) return;
@@ -1740,6 +1766,7 @@ function showView(v, push) {
   if (hash === curHash) return;
   if (curView === 'editor') closeEditor();
   curView = v; curHash = hash;
+  document.querySelector('.main').dataset.v = v;
   document.querySelectorAll('.view').forEach(el => el.classList.toggle('on', el.dataset.view === v));
   document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (v === 'editor' ? 'shows' : v)));
   if (location.hash.slice(1) !== hash) push ? history.pushState(null, '', '#' + hash) : history.replaceState(null, '', '#' + hash);
@@ -1900,7 +1927,7 @@ function renderMain() {
   const T = SW.TEMPLATES[s.kind] || { name: s.kind, fields: [] };
   const visibleNo = ed.made.slides.slice(0, ed.sel + 1).filter(x => !x.hidden).length;
   main.innerHTML = `
-    <div class="fr ed-prev" id="edPrev"></div>
+    <div class="ed-left"><div class="fr ed-prev" id="edPrev"></div>
     <div class="ed-bar">
       <b>${s.hidden ? 'Skipped slide' : 'Slide ' + visibleNo}: ${esc(T.name)}</b>
       <button class="btn small" data-ed="up" ${ed.sel === 0 ? 'disabled' : ''}>↑ Move up</button>
@@ -1908,7 +1935,7 @@ function renderMain() {
       <button class="btn small" data-ed="dup">Duplicate</button>
       <button class="btn small" data-ed="hide" title="Keeps the slide here but leaves it off the screens">${s.hidden ? 'Show it again' : 'Skip this slide'}</button>
       <button class="btn small danger" data-ed="del">Delete</button>
-    </div>
+    </div></div>
     <div class="ed-form" id="edForm"></div>`;
   renderForm();
   drawPreview();
