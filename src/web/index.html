@@ -175,6 +175,13 @@
     .app.collapsed .side-foot .btn .ico { display: block; }
     .app.collapsed .side-foot .menu { width: 100%; }
   }
+  /* Short screens (like 1080p with Windows scaling at 175%): the small menu still fits without scrolling. */
+  @media (max-height: 620px) and (min-width: 861px) {
+    .app.collapsed .side { padding-top: 10px; padding-bottom: 10px; }
+    .app.collapsed .nav button { padding: 7px 0; }
+    .app.collapsed .nav-h { margin: 5px 10px; }
+    .app.collapsed .brand { gap: 6px; }
+  }
   @media (max-width: 860px) { .side-toggle { display: none; } }
   i.beta { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #9a5b00; background: #fff1d6; border: 1px solid #f5d79a; border-radius: 99px; padding: 1px 7px; margin-left: auto; line-height: 1.5; }
   [data-theme=dark] i.beta { color: #ffd18a; background: rgba(255,180,60,.14); border-color: rgba(255,180,60,.35); }
@@ -267,7 +274,7 @@
   .ed-form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; max-width: 1000px; }
   .ed-form .f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); font-weight: 600; }
   .ed-form .f.wide { grid-column: 1 / -1; }
-  .ed-form input[type=text], .ed-form textarea, .ed-form select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-weight: 400; font-size: 15px; }
+  .ed-form input[type=text], .ed-form input[type=date], .ed-form textarea, .ed-form select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-weight: 400; font-size: 15px; }
   .ed-form textarea { resize: vertical; line-height: 1.4; }
   .ed-form .pic { display: flex; gap: 12px; align-items: center; }
   .ed-form .pic img { width: 160px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: var(--screen); }
@@ -303,8 +310,10 @@
   .livebox > b { font-size: 17px; color: var(--text); }
   .tpl span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
   .modal-box.wide { max-width: 1040px; width: calc(100vw - 40px); }
-  /* Wide windows: the preview stays in view on the left while you type in the boxes on the right. */
-  @media (min-width: 1180px) {
+  /* Enough room: the preview stays in view on the left while you type in the boxes on the right.
+     (Measured on the page area, so it also works with the menu made smaller on a small or zoomed screen.) */
+  .main { container: main / inline-size; }
+  @container main (min-width: 840px) {
     .ed-body { grid-template-columns: 160px minmax(0, 1fr); gap: 16px; }
     .ed-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(400px, 1fr); gap: 12px 20px; align-items: start; }
     .ed-left { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -831,11 +840,12 @@ function setSide(small) {
   t.title = label; t.setAttribute('aria-label', label);
 }
 document.querySelectorAll('#nav button').forEach(b => { if (!b.title) b.title = b.querySelector('span')?.textContent || ''; });
-try { setSide(localStorage.getItem('slidewall-side') === 'small'); } catch {}
+// Not chosen yet: small on narrow windows (like a 1080p screen with Windows scaling at 175%).
+try { const v = localStorage.getItem('slidewall-side'); setSide(v === 'small' || (v === null && innerWidth < 1280)); } catch {}
 $('#sideToggle').addEventListener('click', () => {
   const small = !document.querySelector('.app').classList.contains('collapsed');
   setSide(small);
-  try { localStorage.setItem('slidewall-side', small ? 'small' : ''); } catch {}
+  try { localStorage.setItem('slidewall-side', small ? 'small' : 'big'); } catch {}
 });
 
 // ---------- sign in ----------
@@ -2026,8 +2036,8 @@ function renderEditor() {
 function renderStrip() {
   const strip = $('#edStrip'); if (!strip) return;
   let n = 0;
-  strip.innerHTML = ed.made.slides.map((s, i) => `<div class="ed-th ${i === ed.sel ? 'on' : ''} ${s.hidden ? 'off' : ''}" draggable="true" data-i="${i}" title="${esc(SW.TEMPLATES[s.kind]?.name || '')}. Drag to move it.">
-      <span class="no">${s.hidden ? '–' : ++n}</span><div class="fr"></div>${s.hidden ? '<span class="hid">Skipped</span>' : ''}</div>`).join('')
+  strip.innerHTML = ed.made.slides.map((s, i) => { const off = s.hidden || SW.dayOver(s); return `<div class="ed-th ${i === ed.sel ? 'on' : ''} ${off ? 'off' : ''}" draggable="true" data-i="${i}" title="${esc(SW.TEMPLATES[s.kind]?.name || '')}. Drag to move it.">
+      <span class="no">${off ? '–' : ++n}</span><div class="fr"></div>${s.hidden ? '<span class="hid">Skipped</span>' : off ? '<span class="hid">Day is over</span>' : ''}</div>`; }).join('')
     + `<button class="btn small ed-add" data-ed="add">+ Add slide</button>`;
   strip.querySelectorAll('.ed-th').forEach(th => drawFrame(th.querySelector('.fr'), ed.made.slides[+th.dataset.i]));
 }
@@ -2041,11 +2051,11 @@ function renderMain() {
     return;
   }
   const T = SW.TEMPLATES[s.kind] || { name: s.kind, fields: [] };
-  const visibleNo = ed.made.slides.slice(0, ed.sel + 1).filter(x => !x.hidden).length;
+  const visibleNo = ed.made.slides.slice(0, ed.sel + 1).filter(x => !x.hidden && !SW.dayOver(x)).length;
   main.innerHTML = `
     <div class="ed-left"><div class="fr ed-prev" id="edPrev"></div>
     <div class="ed-bar">
-      <b>${s.hidden ? 'Skipped slide' : 'Slide ' + visibleNo}: ${esc(s.kind === 'live' ? (ALL_CARDS.find(([o]) => o === s.card) || [, T.name])[1] : T.name)}</b>
+      <b>${s.hidden ? 'Skipped slide' : SW.dayOver(s) ? 'Day is over (not on the screens)' : 'Slide ' + visibleNo}: ${esc(s.kind === 'live' ? (ALL_CARDS.find(([o]) => o === s.card) || [, T.name])[1] : T.name)}</b>
       <button class="btn small" data-ed="up" ${ed.sel === 0 ? 'disabled' : ''}>↑ Move up</button>
       <button class="btn small" data-ed="down" ${ed.sel === ed.made.slides.length - 1 ? 'disabled' : ''}>↓ Move down</button>
       <button class="btn small" data-ed="dup">Duplicate</button>
@@ -2111,6 +2121,7 @@ function fieldHtml(f, s) {
   const lab = `<span>${esc(f.label)}</span>`;
   switch (f.t) {
     case 'text': return `<label class="f">${lab}<input type="text" data-k="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph || '')}"></label>`;
+    case 'date': return `<label class="f">${lab}<input type="date" data-k="${f.k}" value="${esc(v)}"></label>`;
     case 'area': return `<label class="f wide">${lab}<textarea data-k="${f.k}" rows="${f.rows || 4}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></label>`;
     case 'select': return `<label class="f">${lab}<select data-k="${f.k}">${f.opts.map(([o, n]) => `<option value="${o}" ${String(v || f.opts[0][0]) === o ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
     case 'card': {
@@ -2193,6 +2204,9 @@ function addSlide(kind, card) {
   for (const x of f) if (x.t === 'select' && x.k !== 'format') s[x.k] = x.opts[0][0];
   if (kind === 'topbottom') s.count = '5';
   if (kind === 'live') s.card = card || 'weather';
+  if (kind === 'day') { const d = new Date(); s.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  if (kind === 'shoutout') s.label = 'Shout-out';
+  if (kind === 'standard') s.label = 'Our standard';
   const g = f.find(x => x.t === 'grid'); if (g) fixCols(g, s);
   const at = ed.made.slides.length ? ed.sel + 1 : 0;
   ed.made.slides.splice(at, 0, s);

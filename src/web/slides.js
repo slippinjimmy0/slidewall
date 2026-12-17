@@ -38,6 +38,15 @@ function scale(lo, hi, count = 5) {
   const ticks = []; for (let v = a; v <= b + step / 2; v += step) ticks.push(+v.toFixed(10));
   return { lo: a, hi: b, ticks };
 }
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// The followed teams' upcoming games (from Live info), for One day slides. Fetched once a minute at most.
+let gamesCache = null, gamesAt = 0;
+async function teamGames() {
+  if (gamesCache && Date.now() - gamesAt < 60000) return gamesCache;
+  try { const d = await (await fetch('/live/data', { credentials: 'same-origin' })).json(); gamesCache = d.agendaGames || []; gamesAt = Date.now(); }
+  catch { gamesCache = gamesCache || []; }
+  return gamesCache;
+}
 const rowsWith = (rows, cols) => (rows || []).filter(r => r && r.slice(0, cols).some(c => String(c ?? '').trim() !== ''));
 
 // ---------- look ----------
@@ -163,6 +172,54 @@ const CSS = `
 .swslide .picwrap { flex: 1; min-height: 0; position: relative; }
 .swslide .picwrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .swslide .nopic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 44px; color: var(--muted); border: 6px dashed var(--line); border-radius: 30px; }
+/* one day */
+.swslide .day { position: absolute; inset: 0; display: grid; grid-template-columns: 460px 1fr; gap: 64px; }
+.swslide .dbox { background: var(--hi); color: #fff; border-radius: 32px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 40px; }
+.swslide[data-look=color] .dbox { background: rgba(255,255,255,.16); }
+.swslide .dbox .dw { font-size: 52px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .92; }
+.swslide .dbox .dd { font-family: var(--display); font-size: 220px; font-weight: 800; line-height: 1; margin: 18px 0 8px; }
+.swslide .dbox .dm { font-size: 56px; font-weight: 600; }
+.swslide .dbox .dn { margin-top: 30px; font-size: 32px; font-weight: 700; background: rgba(255,255,255,.22); border-radius: 99px; padding: 6px 26px; }
+.swslide .dmain { display: flex; flex-direction: column; justify-content: center; min-width: 0; gap: 34px; }
+.swslide .dmain h1 { font-size: 92px; }
+.swslide .dmain .lines { position: static; font-size: 58px; }
+.swslide .dmain .lines p { margin-bottom: .35em; }
+.swslide .games { display: flex; flex-direction: column; gap: 22px; }
+.swslide .game { display: grid; grid-template-columns: 130px 1fr auto; align-items: center; gap: 30px; background: var(--panel); box-shadow: var(--shadow); border-radius: 26px; padding: 20px 34px; }
+.swslide .game img, .swslide .game .ab { width: 130px; height: 110px; object-fit: contain; }
+.swslide .game .ab { display: grid; place-items: center; font-size: 44px; font-weight: 800; color: var(--muted); }
+.swslide .game .gv { font-size: 58px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swslide .game .gt { font-size: 46px; color: var(--muted); text-align: right; white-space: nowrap; }
+.swslide .game .gt small { display: block; font-size: 32px; }
+/* ranked list */
+.swslide .rank { position: absolute; inset: 0; display: grid; grid-auto-flow: column; column-gap: 64px; }
+.swslide .rrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 28px; border-bottom: 2px solid var(--line); min-height: 0; }
+.swslide .rrow .rn { display: grid; place-items: center; border-radius: 50%; background: var(--panel); box-shadow: var(--shadow); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.swslide .rrow.first .rn { background: var(--hi); color: #fff; }
+.swslide[data-look=color] .rrow.first .rn { background: #fff; color: var(--accent); }
+.swslide .rrow .rnm { min-width: 0; }
+.swslide .rrow .rnm div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.swslide .rrow .rnm i { display: block; height: 12px; border-radius: 6px; background: var(--s1); opacity: .85; margin-top: 10px; }
+.swslide .rrow .rv { font-family: var(--display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.swslide .rrow.first .rv { color: var(--hi); }
+/* one big number */
+.swslide .std { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; align-items: center; }
+.swslide .std.solo { grid-template-columns: 1fr; text-align: center; }
+.swslide .stdv { font-family: var(--display); font-weight: 800; color: var(--hi); line-height: 1; white-space: nowrap; text-align: center; }
+.swslide .stdt { font-size: 64px; font-weight: 700; text-align: center; margin-top: 26px; }
+.swslide .std .lines { position: static; font-size: 52px; }
+.swslide .std .lines p { margin-bottom: .55em; }
+/* shout-out */
+.swslide .shout { position: absolute; inset: 0; display: grid; grid-template-columns: 640px 1fr; gap: 90px; align-items: center; padding: 0 120px; }
+.swslide .shout.nophoto { grid-template-columns: 1fr; text-align: center; }
+.swslide .ring { width: 640px; height: 640px; border-radius: 50%; padding: 18px; background: conic-gradient(from 200deg, var(--hi), color-mix(in srgb, var(--hi) 40%, transparent), var(--hi)); }
+.swslide .ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; background: var(--panel); }
+.swslide .shout .lbl { font-size: 36px; }
+.swslide .shout .snm { font-family: var(--display); font-size: 140px; font-weight: 800; line-height: 1.02; margin: 10px 0 24px; }
+.swslide .shout .swhat { font-size: 58px; font-weight: 700; color: var(--hi); }
+.swslide .shout .smsg { font-size: 50px; color: var(--muted); margin-top: 36px; line-height: 1.35; white-space: pre-wrap; max-height: 340px; overflow: hidden; }
+.swslide .confetti { position: absolute; inset: 0; pointer-events: none; }
+.swslide .confetti i { position: absolute; width: 22px; height: 22px; border-radius: 5px; background: var(--hi); opacity: .35; }
 /* live card */
 .swslide iframe.live { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; background: #0b1a33; pointer-events: none; }
 .swslide .liveph { position: absolute; inset: 0; display: grid; place-items: center; background: #0e1828; color: #a5b1c4; font-size: 46px; text-align: center; }
@@ -190,10 +247,32 @@ const T = {
       { k: 'bullets', t: 'select', label: 'Lines look like', opts: [['dots', '• Dots'], ['plain', 'Plain'], ['center', 'Plain, centered']] }],
     sample: () => ({ label: 'Friday, Jan 1', title: 'New Year\'s Day', text: 'Regular store hours\nOnline orders open at 10 AM\nThank you for a great year!', bullets: 'dots' }),
   },
+  day: {
+    name: 'One day', desc: "A date and what's happening: events, store hours, and your teams' games with logos",
+    fields: [{ k: 'date', t: 'date', label: 'Day' }, { k: 'title', t: 'text', label: "What's happening (optional)", ph: 'e.g. Christmas Eve' },
+      { k: 'text', t: 'area', label: 'Lines (one per line, optional)', rows: 4, ph: 'Stores close at 8 PM\nManagers Christmas party, 6:30 PM' },
+      { k: 'games', t: 'select', label: "Our teams' games", opts: [['auto', 'Show them'], ['off', "Don't show them"]] },
+      { k: 'after', t: 'select', label: 'When the day is over', opts: [['hide', 'Take it off'], ['keep', 'Keep showing it']] }],
+    sample: () => ({ date: ymd(new Date(Date.now() + 864e5)), title: 'Christmas Eve', text: 'Stores close at 8 PM\nThank you for a great year!', games: 'auto', after: 'hide' }),
+  },
   quote: {
     name: 'Quote', desc: 'A saying or a word from someone, in big type',
     fields: [{ k: 'text', t: 'area', label: 'Quote', rows: 4, ph: 'Whether you think you can, or you think you can\'t, you\'re right.' }, { k: 'who', t: 'text', label: 'Who said it', ph: 'Henry Ford' }],
     sample: () => ({ text: 'Whether you think you can, or you think you can\'t, you\'re right.', who: 'Henry Ford' }),
+  },
+  shoutout: {
+    name: 'Shout-out', desc: 'A photo and a name: a job well done, an anniversary, a new manager',
+    fields: [{ k: 'url', t: 'picture', label: 'Photo (optional)' }, { k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Shout-out' },
+      { k: 'name', t: 'text', label: 'Name', ph: 'e.g. Maria Lopez' }, { k: 'what', t: 'text', label: 'For', ph: 'e.g. 10 years with us' },
+      { k: 'text', t: 'area', label: 'A few words (optional)', rows: 3, ph: 'Thank you for everything you do!' }],
+    sample: () => ({ label: 'Shout-out', name: 'Maria Lopez', what: '10 years with us', text: 'Thank you for everything you do!' }),
+  },
+  standard: {
+    name: 'One big number', desc: 'A goal or a standard in huge type, with a few lines explaining it',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Our standard' }, { k: 'value', t: 'text', label: 'The number', ph: 'e.g. 1.5 / 48' },
+      { k: 'title', t: 'text', label: 'What it is', ph: 'e.g. Dough' },
+      { k: 'text', t: 'area', label: 'Lines (one per line, optional)', rows: 4, ph: 'Every walk-in has 1.5 days of dough at close\nMinimum shelf life is 48 hours' }],
+    sample: () => ({ label: 'Our standard', value: '80%', title: 'Press-outs', text: 'Press out 80% of the day at open\nBurn off what is left at close' }),
   },
   numbers: {
     name: 'Big numbers', desc: 'Up to 6 numbers in tiles, each with a short note',
@@ -215,10 +294,20 @@ const T = {
     fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Week 24' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. Sales vs last year' },
       { k: 'rows', t: 'grid', fixed: ['Name', 'Number'], headEdit: [1], max: 200, num: [1] },
       FMT, { k: 'count', t: 'select', label: 'How many of each', opts: [['3', '3'], ['5', '5'], ['8', '8'], ['10', '10']] },
-      { k: 'better', t: 'select', label: 'Best is', opts: [['high', 'The highest number'], ['low', 'The lowest number']] }],
+      { k: 'better', t: 'select', label: 'Best is', opts: [['high', 'The highest number'], ['low', 'The lowest number']] },
+      { k: 'show', t: 'select', label: 'Show', opts: [['both', 'The top and the bottom'], ['top', 'Only the top'], ['bottom', 'Only the bottom']] }],
     sample: () => ({ label: 'Week 24', title: 'Sales vs last year', count: '5', better: 'high', cols: ['Name', 'Change'],
       rows: [['Store 101', '+12.4%'], ['Store 114', '+9.8%'], ['Store 122', '+8.1%'], ['Store 131', '+6.6%'], ['Store 108', '+5.9%'], ['Store 119', '+1.2%'],
         ['Store 103', '-2.1%'], ['Store 127', '-3.3%'], ['Store 110', '-4.0%'], ['Store 125', '-5.7%'], ['Store 116', '-8.2%']] }),
+  },
+  ranked: {
+    name: 'Ranked list', desc: 'Number one on down, sorted for you (like sales by supervisor)',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Year to date' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. Sales by supervisor' },
+      { k: 'rows', t: 'grid', fixed: ['Name', 'Number'], headEdit: [1], max: 60, num: [1] },
+      FMT, { k: 'count', t: 'select', label: 'How many', opts: [['10', 'Top 10'], ['5', 'Top 5'], ['15', 'Top 15'], ['20', 'Top 20']] },
+      { k: 'better', t: 'select', label: 'Number one is', opts: [['high', 'The highest number'], ['low', 'The lowest number']] }],
+    sample: () => ({ label: 'Year to date', title: 'Sales by supervisor', count: '10', better: 'high', cols: ['Name', 'Sales'],
+      rows: [['A. Smith', '$32,957'], ['B. Jones', '$24,527'], ['C. Lee', '$24,330'], ['D. Park', '$21,031'], ['E. Diaz', '$20,817'], ['F. Moore', '$20,486']] }),
   },
   line: {
     name: 'Line chart', desc: 'Weeks or months across, up to 3 lines (like this year vs last year)',
@@ -304,13 +393,16 @@ const draw = {
     const st = numberStyle(all.map(r => r.raw), s.format);
     const high = (s.better || 'high') === 'high';
     all.sort((a, b) => high ? b.v - a.v : a.v - b.v);
-    const take = Math.min(n, Math.floor(all.length / 2) || all.length);
-    const top = all.slice(0, take), bottom = all.length > take ? all.slice(-take) : [];
+    const show = s.show || 'both';
+    const take = show === 'both' ? Math.min(n, Math.floor(all.length / 2) || all.length) : Math.min(n, all.length);
+    let top = all.slice(0, take), bottom = all.length > take || show === 'bottom' ? all.slice(-take) : [];
+    if (show === 'top') bottom = [];
+    if (show === 'bottom') { top = []; bottom = bottom.slice().reverse(); }
     const fs = take <= 5 ? 46 : take <= 8 ? 38 : 32;
     const list = (arr, start) => arr.map((r, i) => `<div class="tbr" style="font-size:${fs}px"><span class="rk">#${start + i}</span><span class="nm">${esc(r.name)}</span><span class="vl">${esc(shown(r.raw, r.v, st, s.format))}</span></div>`).join('');
     const body = !all.length ? '<div class="empty">Paste every store and its number on the left. The best and worst are picked for you.</div>'
-      : `<div class="tb"><div class="tbc up"><h2><i>▲</i>Top ${take}</h2>${list(top, 1)}</div>
-         ${bottom.length ? `<div class="tbc down"><h2><i>▼</i>Bottom ${take}</h2>${list(bottom, all.length - take + 1)}</div>` : ''}</div>`;
+      : `<div class="tb" ${show !== 'both' ? 'style="grid-template-columns:minmax(0,1100px);justify-content:center"' : ''}>${top.length ? `<div class="tbc up"><h2><i>▲</i>Top ${take}</h2>${list(top, 1)}</div>` : ''}
+         ${bottom.length ? `<div class="tbc down"><h2><i>▼</i>Bottom ${take}</h2>${show === 'bottom' ? bottom.map((r, i) => `<div class="tbr" style="font-size:${fs}px"><span class="rk">#${all.length - i}</span><span class="nm">${esc(r.name)}</span><span class="vl">${esc(shown(r.raw, r.v, st, s.format))}</span></div>`).join('') : list(bottom, all.length - take + 1)}</div>` : ''}</div>`;
     return `<div class="pad">${head(s, L)}<div class="body">${body}</div></div>`;
   },
   line(s, L) {
@@ -337,6 +429,61 @@ const draw = {
     if ((s.fit || 'cover') === 'cover' && !s.title)
       return `<div class="pic">${img || '<div class="nopic">Choose a picture on the left.</div>'}</div>${s.caption ? `<div class="cap">${esc(s.caption)}</div>` : ''}`;
     return `<div class="pad">${head(s, L)}<div class="picwrap">${img || '<div class="nopic">Choose a picture on the left.</div>'}</div>${s.caption ? `<div class="cap plain">${esc(s.caption)}</div>` : ''}</div>`;
+  },
+  day(s, L) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date || '')) return `<div class="pad">${head({}, L)}<div class="body"><div class="empty">Pick the day on the left.</div></div></div>`;
+    const d = new Date(s.date + 'T12:00'), today = ymd(new Date()), tomorrow = ymd(new Date(Date.now() + 864e5));
+    const tag = s.date === today ? 'Today' : s.date === tomorrow ? 'Tomorrow' : '';
+    const games = s.games === 'off' ? [] : (L.games || []).filter(g => ymd(new Date(g.date)) === s.date).slice(0, 4);
+    const lines = String(s.text || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const logo = side => side.logo ? `<img src="${esc(side.logo)}" alt="">` : `<div class="ab">${esc(side.abbrev || '')}</div>`;
+    const gm = games.map(g => {
+      const us = g.home.id === g.teamId ? g.home : g.away, them = us === g.home ? g.away : g.home;
+      const t = new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return `<div class="game">${logo(us)}<div class="gv">${us === g.home ? 'vs' : 'at'} ${esc(them.name)}</div><div class="gt">${esc(t)}${g.tv ? `<small>${esc(g.tv)}</small>` : ''}</div></div>`;
+    }).join('');
+    const size = games.length > 2 || lines.length > 3 ? .8 : 1;
+    return `<div class="pad">${L.logo ? head({}, L) : ''}<div class="body"><div class="day">
+      <div class="dbox"><div class="dw">${esc(d.toLocaleDateString([], { weekday: 'long' }))}</div><div class="dd">${d.getDate()}</div><div class="dm">${esc(d.toLocaleDateString([], { month: 'long', year: 'numeric' }))}</div>${tag ? `<div class="dn">${tag}</div>` : ''}</div>
+      <div class="dmain fit" data-min="20" style="zoom:${size}">${s.title ? `<h1>${esc(s.title)}</h1>` : ''}
+        ${lines.length ? `<div class="lines">${lines.map(l => `<p class="b">${esc(l.replace(/^[-•*]\s+/, ''))}</p>`).join('')}</div>` : ''}
+        ${gm ? `<div class="games">${gm}</div>` : ''}
+        ${!s.title && !lines.length && !gm ? `<div class="empty" style="position:static;text-align:left">${s.games === 'off' ? 'Type what\'s happening on the left.' : 'No games that day. Type what\'s happening on the left.'}</div>` : ''}</div>
+    </div></div></div>`;
+  },
+  ranked(s, L) {
+    const n = Number(s.count) || 10;
+    const all = rowsWith(s.rows, 2).map(r => ({ name: r[0] ?? '', raw: r[1], v: num(r[1]) })).filter(r => r.v !== null);
+    const st = numberStyle(all.map(r => r.raw), s.format);
+    const high = (s.better || 'high') === 'high';
+    all.sort((a, b) => high ? b.v - a.v : a.v - b.v);
+    const rows = all.slice(0, n);
+    if (!rows.length) return `<div class="pad">${head(s, L)}<div class="body"><div class="empty">Paste the names and numbers on the left. They're put in order for you.</div></div></div>`;
+    const cols = rows.length > 10 ? 2 : 1, per = Math.ceil(rows.length / cols);
+    const rowH = SIZE.h / Math.max(per, 5);
+    const fs = Math.min(54, rowH * .42), cs = Math.min(84, rowH * .72);
+    const max = Math.max(...rows.map(r => Math.abs(r.v)), 1e-9), min = Math.min(...rows.map(r => Math.abs(r.v)));
+    const w = v => high ? Math.abs(v) / max * 100 : (min || 1e-9) / Math.max(Math.abs(v), 1e-9) * 100;
+    return `<div class="pad">${head(s, L)}<div class="body"><div class="rank" style="grid-template-rows:repeat(${per},${100 / Math.max(per, 5)}%);${cols === 1 ? 'padding:0 120px' : ''}">${rows.map((r, i) => `
+      <div class="rrow ${i === 0 ? 'first' : ''}" style="font-size:${fs}px"><span class="rn" style="width:${cs}px;height:${cs}px;font-size:${fs * .8}px">${i + 1}</span>
+        <div class="rnm"><div>${esc(r.name)}</div><i style="width:${Math.max(3, w(r.v))}%"></i></div><span class="rv">${esc(shown(r.raw, r.v, st, s.format))}</span></div>`).join('')}</div></div></div>`;
+  },
+  standard(s, L) {
+    const lines = String(s.text || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const v = String(s.value || '').trim();
+    if (!v && !s.title) return `<div class="pad">${head(s, L)}<div class="body"><div class="empty">Type the number on the left.</div></div></div>`;
+    const vs = v.length <= 3 ? 400 : v.length <= 5 ? 320 : v.length <= 8 ? 240 : 180;
+    return `<div class="pad">${head({ label: s.label }, L)}<div class="body"><div class="std ${lines.length ? '' : 'solo'}">
+      <div><div class="stdv fitw" style="font-size:${lines.length ? vs : vs * 1.2}px">${esc(v)}</div>${s.title ? `<div class="stdt">${esc(s.title)}</div>` : ''}</div>
+      ${lines.length ? `<div class="lines fit" data-min="24">${lines.map(l => `<p class="b">${esc(l.replace(/^[-•*]\s+/, ''))}</p>`).join('')}</div>` : ''}
+    </div></div></div>`;
+  },
+  shoutout(s, L) {
+    const spots = [[6, 12], [14, 78], [30, 6], [52, 90], [70, 14], [84, 70], [93, 30], [42, 82], [62, 4], [22, 40]];
+    const conf = `<div class="confetti">${spots.map(([x, y], i) => `<i style="left:${x}%;top:${y}%;transform:rotate(${i * 37}deg);${i % 3 === 1 ? 'background:var(--s2);' : ''}${i % 4 === 2 ? 'border-radius:50%;' : ''}"></i>`).join('')}</div>`;
+    const logo = L.logo ? `<img class="logo" src="/live/logo" alt="" onerror="this.remove()" style="position:absolute;top:78px;right:96px">` : '';
+    return `${conf}${logo}<div class="shout ${s.url ? '' : 'nophoto'}">${s.url ? `<div class="ring"><img src="${esc(s.url)}" alt=""></div>` : ''}
+      <div>${s.label ? `<div class="lbl">${esc(s.label)}</div>` : ''}<div class="snm fitw">${esc(s.name || 'Name')}</div>${s.what ? `<div class="swhat">${esc(s.what)}</div>` : ''}${s.text ? `<div class="smsg">${esc(s.text)}</div>` : ''}</div></div>`;
   },
   live(s) {
     return s.card ? `<iframe class="live" data-card="${esc(s.card)}" tabindex="-1" src="/live/?card=${encodeURIComponent(s.card)}&thumb=1" scrolling="no"></iframe>` : '<div class="liveph">Pick a Live info card on the left.</div>';
@@ -454,6 +601,7 @@ async function render(el, slide, look) {
     for (const [k, c] of Object.entries(v)) if (hex(c)) el.style.setProperty('--' + k, c);
   }
   el.style.setProperty('--accent', (th ? hex(th.accent) : null) || hex(L.accent) || '#e8590c');
+  if (slide?.kind === 'day' && slide.games !== 'off') L.games = await teamGames();
   const fn = draw[slide?.kind] || (() => '<div class="empty">Unknown slide</div>');
   el.innerHTML = fn(slide || {}, L);
   // Charts are drawn to fit the room under the heading.
@@ -472,5 +620,7 @@ async function render(el, slide, look) {
   fitText(el);
 }
 
-window.SW = { TEMPLATES: T, render, num, esc };
+// A One day slide whose day is over (and that's set to come off the screens then).
+const dayOver = s => s?.kind === 'day' && s.after !== 'keep' && /^\d{4}-\d{2}-\d{2}$/.test(s.date || '') && s.date < ymd(new Date());
+window.SW = { TEMPLATES: T, render, num, esc, dayOver };
 })();

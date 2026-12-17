@@ -61,6 +61,14 @@ public sealed class MadeRenderer
     }
 
     string? _themeSeen;
+    DateTime _daySeen = DateTime.Today;
+
+    /// <summary>A "One day" slide whose day has passed (unless it's set to keep showing): left off the screens.</summary>
+    static bool DayIsOver(JsonElement s) =>
+        s.TryGetProperty("kind", out var k) && k.GetString() == "day"
+        && !(s.TryGetProperty("after", out var a) && a.GetString() == "keep")
+        && s.TryGetProperty("date", out var d) && DateTime.TryParseExact(d.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+        && day < DateTime.Today;
 
     /// <summary>Called every second on the UI thread.</summary>
     public void Tick()
@@ -71,6 +79,13 @@ public sealed class MadeRenderer
         if (_themeSeen != null && theme != _themeSeen)
             foreach (var d in snap.Decks.Where(d => d.Made?.Look == "theme")) { Enqueue(d.Id); _store.Update(s => { var x = s.Decks.FirstOrDefault(y => y.Id == d.Id); if (x != null) x.Status = "rendering"; }); }
         _themeSeen = theme;
+        // A new day: slideshows with One day slides are drawn again (finished days come off; newly announced game times go on).
+        if (DateTime.Today != _daySeen)
+        {
+            _daySeen = DateTime.Today;
+            foreach (var d in snap.Decks.Where(d => d.Made != null && d.Made.Slides.Any(s => s.TryGetProperty("kind", out var k) && k.GetString() == "day")))
+                Enqueue(d.Id);
+        }
         if (_busy || DateTime.UtcNow < _retryAtUtc) return;
         string? id;
         lock (_queue) id = _queue.FirstOrDefault();
@@ -139,7 +154,7 @@ public sealed class MadeRenderer
             var core = _web!.CoreWebView2;
             if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
             Directory.CreateDirectory(outDir);
-            var slides = deck.Made.Slides.Where(s => !(s.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True)).ToList();
+            var slides = deck.Made.Slides.Where(s => !(s.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True) && !DayIsOver(s)).ToList();
             var liveSlides = new Dictionary<int, string>();
             var look = JsonSerializer.Serialize(new
             {
