@@ -53,9 +53,24 @@ public sealed class MadeRenderer
             Enqueue(d.Id);
     }
 
+    /// <summary>The Live info color theme, for slideshows that use it ("Same as Live info").</summary>
+    public static object ThemeFor(AppState s)
+    {
+        var p = Themes.Get(s.Live, s.Live.Theme);
+        return new { key = p.Key, light = p.Light, bg1 = p.Bg1, bg2 = p.Bg2, ink = p.Ink, muted = p.Muted, soft = p.Soft, accent = p.Accent };
+    }
+
+    string? _themeSeen;
+
     /// <summary>Called every second on the UI thread.</summary>
     public void Tick()
     {
+        // The Live info theme changed: slideshows that use it are drawn again in the new colors.
+        var snap = _store.Snapshot();
+        string theme = JsonSerializer.Serialize(ThemeFor(snap));
+        if (_themeSeen != null && theme != _themeSeen)
+            foreach (var d in snap.Decks.Where(d => d.Made?.Look == "theme")) { Enqueue(d.Id); _store.Update(s => { var x = s.Decks.FirstOrDefault(y => y.Id == d.Id); if (x != null) x.Status = "rendering"; }); }
+        _themeSeen = theme;
         if (_busy || DateTime.UtcNow < _retryAtUtc) return;
         string? id;
         lock (_queue) id = _queue.FirstOrDefault();
@@ -130,6 +145,8 @@ public sealed class MadeRenderer
             {
                 look = deck.Made.Look, accent = deck.Made.Accent, font = deck.Made.Font, logo = deck.Made.Logo, deck = id,
                 logoLight = _store.Snapshot().Live.LogoBrightness > .75,
+                logoDark = _store.Snapshot().Live.LogoBrightness < .25,
+                theme = ThemeFor(_store.Snapshot()),
             });
             int n = 0;
             foreach (var slide in slides)

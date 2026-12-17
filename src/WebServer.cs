@@ -435,7 +435,7 @@ public static class WebServer
         {
             var d = store.Snapshot().Decks.FirstOrDefault(x => x.Id == id && x.Made != null);
             return d == null ? Results.NotFound()
-                : Results.Ok(new { id = d.Id, name = d.Name, seconds = d.Seconds, made = d.Made, version = d.Version, slideCount = d.SlideCount, status = d.Status, logoLight = store.Snapshot().Live.LogoBrightness > .75 });
+                : Results.Ok(new { id = d.Id, name = d.Name, seconds = d.Seconds, made = d.Made, version = d.Version, slideCount = d.SlideCount, status = d.Status, logoLight = store.Snapshot().Live.LogoBrightness > .75, logoDark = store.Snapshot().Live.LogoBrightness < .25, theme = MadeRenderer.ThemeFor(store.Snapshot()) });
         });
 
         // Save the whole slideshow (the editor sends it all a moment after each change), then draw it again.
@@ -450,7 +450,7 @@ public static class WebServer
                 if (made == null) return Error("That slideshow couldn't be read.");
                 if (made.Slides.Count > 300) return Error("A slideshow can have up to 300 slides.");
                 if (!System.Text.RegularExpressions.Regex.IsMatch(made.Accent ?? "", "^#[0-9a-fA-F]{6}$")) made.Accent = "#e8590c";
-                if (made.Look is not ("light" or "dark" or "color")) made.Look = "light";
+                if (made.Look is not ("theme" or "light" or "dark" or "color")) made.Look = "theme";
             }
             bool found = false;
             store.Update(s =>

@@ -38,8 +38,8 @@ public sealed class Deck
 /// so the screens (and older versions of SlideWall) show them like any other slideshow.</summary>
 public sealed class MadeShow
 {
-    /// <summary>light | dark | color</summary>
-    public string Look { get; set; } = "light";
+    /// <summary>theme (the Live info color theme) | light | dark | color</summary>
+    public string Look { get; set; } = "theme";
     public string Accent { get; set; } = "#e8590c";
     public string Font { get; set; } = "standard";
     public bool Logo { get; set; } = true;

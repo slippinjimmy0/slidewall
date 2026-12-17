@@ -55,9 +55,15 @@ const CSS = `
 .sw[data-font=bold] { --display: "SW Oswald", "Segoe UI", sans-serif; }
 .sw[data-font=classic] { --display: "SW Lora", Georgia, serif; --quote: "SW Lora", Georgia, serif; }
 .sw[data-look=light] { --bg: #f4f5f8; --panel: #ffffff; --ink: #172033; --muted: #5d6678; --line: #dfe3ea; --hi: var(--accent); --shadow: 0 4px 18px rgba(23,32,51,.07);
-  --s1: var(--accent); --s2: #2f6fde; --s3: #9aa4b6; --good: #18864b; --bad: #c8372d; }
+  --s1: var(--accent); --s2: #33435c; --s3: #a3adbd; --good: #18864b; --bad: #c8372d; }
 .sw[data-look=dark] { --bg: #0e1828; --panel: rgba(255,255,255,.06); --ink: #f3f6fa; --muted: #a5b1c4; --line: rgba(255,255,255,.13); --hi: var(--accent); --shadow: none;
-  --s1: var(--accent); --s2: #6aa5ff; --s3: #7f8ca2; --good: #4ade80; --bad: #f87171; }
+  --s1: var(--accent); --s2: #d5deeb; --s3: #7f8ca2; --good: #4ade80; --bad: #f87171; }
+/* Same as Live info: the colors come from the Live info theme (set on the element by render()). */
+.sw[data-look=theme] { --hi: var(--accent); --s1: var(--accent); --s2: var(--soft); --s3: color-mix(in srgb, var(--muted) 60%, var(--bg)); }
+.sw[data-look=theme][data-tone=light] { --panel: #ffffff; --line: rgba(20,33,61,.12); --shadow: 0 4px 18px rgba(20,33,61,.07); --good: #15803d; --bad: #dc2626;
+  background: radial-gradient(55% 60% at 12% 18%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), linear-gradient(160deg, var(--bg2) 0%, var(--bg) 70%); }
+.sw[data-look=theme][data-tone=dark] { --panel: rgba(255,255,255,.07); --line: rgba(255,255,255,.12); --shadow: none; --good: #4ade80; --bad: #f87171;
+  background: radial-gradient(55% 60% at 12% 18%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%), linear-gradient(160deg, var(--bg2) 0%, var(--bg) 75%); }
 .sw[data-look=color] { --bg: var(--accent); --panel: rgba(255,255,255,.14); --ink: #ffffff; --muted: rgba(255,255,255,.82); --line: rgba(255,255,255,.28); --hi: #ffffff; --shadow: none;
   --s1: #ffffff; --s2: rgba(255,255,255,.62); --s3: rgba(255,255,255,.36); --good: #ffffff; --bad: #ffffff; }
 .sw[data-look=color] { background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--accent) 80%, #fff) 0%, var(--accent) 55%, color-mix(in srgb, var(--accent) 82%, #000) 100%); }
@@ -69,7 +75,8 @@ const CSS = `
 .sw h1 { font-family: var(--display); font-size: 68px; font-weight: 700; line-height: 1.08; letter-spacing: -.01em; }
 .sw .logo { height: 76px; max-width: 300px; object-fit: contain; flex: none; }
 .sw[data-look=color] .logo, .sw[data-look=dark] .logo { filter: brightness(0) invert(1); }
-.sw[data-look=light][data-logo=light] .logo { filter: brightness(0); opacity: .82; }
+.sw[data-look=light][data-logo=light] .logo, .sw[data-tone=light][data-logo=light] .logo { filter: brightness(0); opacity: .82; }
+.sw[data-tone=dark][data-logo=dark] .logo { filter: brightness(0) invert(1); }
 .sw .legend { display: flex; gap: 34px; font-size: 28px; color: var(--muted); align-self: flex-end; flex: none; padding-bottom: 6px; }
 .sw .legend i { display: inline-block; width: 22px; height: 22px; border-radius: 6px; margin-right: 12px; vertical-align: -3px; }
 .sw .body { flex: 1; min-height: 0; position: relative; }
@@ -157,7 +164,7 @@ const CSS = `
 .sw .picwrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .sw .nopic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 44px; color: var(--muted); border: 6px dashed var(--line); border-radius: 30px; }
 /* live card */
-.sw iframe.live { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; background: #0b1a33; }
+.sw iframe.live { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; background: #0b1a33; pointer-events: none; }
 .sw .liveph { position: absolute; inset: 0; display: grid; place-items: center; background: #0e1828; color: #a5b1c4; font-size: 46px; text-align: center; }
 `;
 
@@ -332,7 +339,7 @@ const draw = {
     return `<div class="pad">${head(s, L)}<div class="picwrap">${img || '<div class="nopic">Choose a picture on the left.</div>'}</div>${s.caption ? `<div class="cap plain">${esc(s.caption)}</div>` : ''}</div>`;
   },
   live(s) {
-    return s.card ? `<iframe class="live" src="/live/?card=${encodeURIComponent(s.card)}&thumb=1" scrolling="no"></iframe>` : '<div class="liveph">Pick a Live info card on the left.</div>';
+    return s.card ? `<iframe class="live" data-card="${esc(s.card)}" tabindex="-1" src="/live/?card=${encodeURIComponent(s.card)}&thumb=1" scrolling="no"></iframe>` : '<div class="liveph">Pick a Live info card on the left.</div>';
   },
 };
 
@@ -431,11 +438,22 @@ function fitText(root) {
 async function render(el, slide, look) {
   ensureCss();
   const L = look || {};
+  // A Live info card that's already showing stays as it is (reloading it on every redraw flickers and is slow).
+  const live = el.querySelector(':scope > iframe.live');
+  if (slide?.kind === 'live' && slide.card && live && live.dataset.card === slide.card) return;
   el.className = 'sw';
-  el.dataset.look = L.look || 'light';
+  const th = L.look === 'theme' || !L.look ? L.theme : null;
+  el.dataset.look = th ? 'theme' : (L.look === 'theme' ? 'light' : L.look || 'light');
+  el.dataset.tone = th ? (th.light ? 'light' : 'dark') : '';
   el.dataset.font = L.font || 'standard';
-  el.dataset.logo = L.logoLight ? 'light' : '';
-  el.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(L.accent || '') ? L.accent : '#e8590c');
+  el.dataset.logo = L.logoLight ? 'light' : L.logoDark ? 'dark' : '';
+  const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
+  for (const k of ['bg', 'bg2', 'ink', 'muted', 'soft']) el.style.removeProperty('--' + k);
+  if (th) {
+    const v = { bg: th.bg1, bg2: th.bg2, ink: th.ink, muted: th.muted, soft: th.soft };
+    for (const [k, c] of Object.entries(v)) if (hex(c)) el.style.setProperty('--' + k, c);
+  }
+  el.style.setProperty('--accent', (th ? hex(th.accent) : null) || hex(L.accent) || '#e8590c');
   const fn = draw[slide?.kind] || (() => '<div class="empty">Unknown slide</div>');
   el.innerHTML = fn(slide || {}, L);
   // Charts are drawn to fit the room under the heading.
