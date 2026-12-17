@@ -316,6 +316,25 @@
   .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; padding: 22px 0 30px; font-size: 13px; color: var(--muted); }
   .foot a { color: var(--muted); text-decoration: none; }
   .foot a:hover { color: var(--text); text-decoration: underline; }
+  .sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; max-width: 1100px; align-items: start; }
+  .sets section { margin: 0; }
+  .set { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
+  .set.wide { grid-column: 1 / -1; }
+  .set h3 { margin: 0; font-size: 16px; }
+  .set p { margin: 0; }
+  .set .hint { color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .set .hint:empty { display: none; }
+  .set-ver { font-size: 15px; }
+  .set .check { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+  .set .check input { width: auto; }
+  .set-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .set-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; max-width: 360px; }
+  .set-field select { width: 100%; font-weight: 400; }
+  .set-form { display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+  .set-form input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
+  .set.about { flex-direction: row; flex-wrap: wrap; gap: 8px 22px; padding: 14px 22px; color: var(--muted); font-size: 13px; }
+  .set.about a { color: var(--muted); }
+  .set.about a:hover { color: var(--text); }
   .row.about { color: var(--muted); font-size: 13px; gap: 6px 18px; flex-wrap: wrap; align-items: center; }
   .row.about a { color: var(--muted); }
   .row.about a:hover { color: var(--text); }
@@ -523,58 +542,73 @@
 
   <div class="view" data-view="settings">
     <div class="vhead"><h2>Settings</h2></div>
-    <section>
-      <div class="body">
-        <div class="row">When someone pauses from the room, bring the slides back after
-          <select id="defaultPause" style="width:auto">
+    <div class="sets">
+      <section class="set wide">
+        <h3>Updates</h3>
+        <p class="set-ver">Version <b id="verNow"></b></p>
+        <p id="updResult" class="hint"></p>
+        <label class="check"><input type="checkbox" id="autoUpdate"> Install updates automatically overnight (around 3 AM)</label>
+        <div class="set-btns">
+          <button class="btn" id="updateBtn">Check for updates now</button>
+          <button class="btn hidden" id="rollbackBtn"></button>
+        </div>
+        <label class="set-field">Which versions to get
+          <select id="testVersions">
+            <option value="">Regular versions</option>
+            <option value="1">Test versions (try new features early)</option>
+          </select>
+        </label>
+        <p class="hint">Test versions have new features that are still being worked on. Switch back any time; slideshows and settings are kept.</p>
+      </section>
+
+      <section class="set">
+        <h3>Pausing</h3>
+        <p class="hint">When someone pauses the screens from the room, the slides come back on their own after:</p>
+        <label class="set-field">
+          <select id="defaultPause">
             <option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
             <option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option>
             <option value="480">8 hours</option>
           </select>
-        </div>
-        <form class="row" id="pwForm">
-          Change password:
+        </label>
+      </section>
+
+      <section class="set">
+        <h3>Password</h3>
+        <p class="hint">The password for this page.</p>
+        <form id="pwForm" class="set-form">
           <input type="password" id="pwCur" placeholder="Current password" autocomplete="current-password" required>
           <input type="password" id="pwNew" placeholder="New password" autocomplete="new-password" required>
-          <button class="btn" type="submit">Change</button>
+          <div><button class="btn" type="submit">Change password</button></div>
         </form>
-        <div class="row">
-          <span>Software version <b id="verNow"></b>. <span id="updResult" class="hint"></span></span>
-        </div>
-        <div class="row">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="autoUpdate" style="width:auto"> Install updates automatically overnight (around 3 AM)
-          </label>
-          <button class="btn" id="updateBtn">Check for updates now</button>
-          <button class="btn hidden" id="rollbackBtn"></button>
-        </div>
-        <div class="row">
-          <label style="display:flex;align-items:center;gap:8px">Versions:
-            <select id="testVersions" style="width:auto">
-              <option value="">Regular versions</option>
-              <option value="1">Test versions (try new features early)</option>
-            </select>
-          </label>
-          <span class="hint">Test versions have new features that are still being worked on. Switch back any time; slideshows and settings are kept.</span>
-        </div>
-        <div class="row">
+      </section>
+
+      <section class="set">
+        <h3>Backup</h3>
+        <p class="hint">A backup has all the settings, slideshows and Live info. If this PC is ever replaced, install SlideWall on the new one and restore it there. Your password stays the same when restoring.</p>
+        <div class="set-btns">
           <a class="btn" href="/api/backup" download>Download a backup</a>
           <button class="btn" id="restoreBtn">Restore from a backup…</button>
           <input type="file" id="restoreFile" accept=".zip" class="hidden">
-          <span class="hint">A backup has all the settings, slideshows and Live info. If this PC is ever replaced, install SlideWall on the new one and restore it there. Your password stays the same when restoring.</span>
         </div>
-        <div class="row">
+      </section>
+
+      <section class="set">
+        <h3>Display program</h3>
+        <p class="hint">Restarting takes about 10 seconds; the screens come back on their own.</p>
+        <div class="set-btns">
           <button class="btn" id="restartBtn">Restart the display program</button>
           <button class="btn" id="logoutBtn">Sign out</button>
         </div>
-        <div class="row about">
-          <span>SlideWall <b id="footVer"></b></span>
-          <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works ↗</a>
-          <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new ↗</a>
-          <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub ↗</a>
-        </div>
-      </div>
-    </section>
+      </section>
+
+      <section class="set wide about">
+        <span>SlideWall <b id="footVer"></b></span>
+        <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works ↗</a>
+        <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new ↗</a>
+        <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub ↗</a>
+      </section>
+    </div>
   </div>
 
   <div class="view" data-view="help">
