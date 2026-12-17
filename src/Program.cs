@@ -64,6 +64,7 @@ public static class Program
         {
             displays.Start();
             converter.ResumePending();
+            displays.Made.ResumePending();
             WebServer.Start(store, displays, converter, updater, liveData, port, () => Restart(args));
             updater.Start();
             liveData.Start();

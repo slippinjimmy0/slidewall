@@ -26,7 +26,25 @@ public sealed class Deck
     /// <summary>queued | converting | ready | error</summary>
     public string Status { get; set; } = "queued";
     public string? Error { get; set; }
+    /// <summary>A slideshow built here from templates (not a PowerPoint file): its slides as the editor saved them. Null for PowerPoint slideshows.</summary>
+    public MadeShow? Made { get; set; }
+    /// <summary>Built slideshows: slide number (1-based) to the Live info card shown live on that slide.</summary>
+    public Dictionary<int, string>? LiveSlides { get; set; }
     /// <summary>Settings this version doesn't know (saved by a newer or test version), kept so switching back and forth loses nothing.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>A slideshow built from templates on the control page. The slides are drawn to pictures by MadeRenderer,
+/// so the screens (and older versions of SlideWall) show them like any other slideshow.</summary>
+public sealed class MadeShow
+{
+    /// <summary>light | dark | color</summary>
+    public string Look { get; set; } = "light";
+    public string Accent { get; set; } = "#e8590c";
+    public string Font { get; set; } = "standard";
+    public bool Logo { get; set; } = true;
+    /// <summary>Each slide's template and what was filled in (the control page owns the shape; SlideWall reads kind, hidden and card).</summary>
+    public List<JsonElement> Slides { get; set; } = new();
     [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 

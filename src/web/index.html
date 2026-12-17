@@ -130,6 +130,122 @@
   .step span { color: var(--muted); }
   @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
 
+  /* ---------- app layout: menu on the left, one page at a time on the right ---------- */
+  .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 14px; padding: 18px 12px; background: var(--card); border-right: 1px solid var(--line); z-index: 12; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 6px; }
+  .brand h1 { font-size: 18px; margin: 0; font-weight: 700; }
+  .brand .sub { color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .logo-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .logo-mark svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.8; }
+  .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .nav button { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 9px 12px; border-radius: 9px; cursor: pointer; font-weight: 550; color: var(--muted); text-align: left; }
+  .nav button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .nav button:hover { background: var(--bg); color: var(--text); }
+  .nav button.on { background: var(--accent-soft); color: var(--accent); }
+  .nav-gap { flex: 1; min-height: 12px; }
+  .side-foot { display: flex; flex-direction: column; gap: 8px; align-items: stretch; border-top: 1px solid var(--line); padding-top: 14px; }
+  .side-foot .pill { align-self: flex-start; }
+  .side-foot .btn { width: 100%; }
+  .side-foot .menu > .btn { width: 100%; }
+  .menu.up .menu-list { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
+  .app .theme-btn { position: static; }
+  .main { min-width: 0; padding: 24px 32px 40px; max-width: 1320px; width: 100%; }
+  .view { display: none; }
+  .view.on { display: block; }
+  .vhead { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; min-height: 38px; }
+  .vhead h2 { font-size: 24px; margin: 0; font-weight: 700; }
+  .vhead .spacer { flex: 1; }
+  .vhint { color: var(--muted); margin: -6px 0 18px; max-width: 860px; }
+  .sh { font-size: 15px; margin: 0 0 10px; }
+  details.flat > summary { display: none; }
+  details.flat > .body { padding: 0; border: 0; }
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: sticky; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 10px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .brand .sub, .side-foot .pill, #identifyBtn { display: none; }
+    .nav { flex-direction: row; flex-wrap: wrap; order: 3; width: 100%; }
+    .nav button span { display: none; }
+    .nav-gap { display: none; }
+    .side-foot { flex-direction: row; border: 0; padding: 0; margin-left: auto; }
+    .side-foot .btn { width: auto; }
+    .menu.up .menu-list { bottom: auto; top: calc(100% + 4px); right: 0; left: auto; }
+    .main { padding: 16px 12px 40px; }
+  }
+
+  /* ---------- slideshows list ---------- */
+  .shows { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+  .show { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: visible; display: flex; flex-direction: column; }
+  .show .sthumb { aspect-ratio: 16/9; background: var(--screen); border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; position: relative; cursor: pointer; display: grid; place-items: center; color: #8d96a5; font-size: 13px; }
+  .show .sthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .show .sbody { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .show .sname { font-weight: 650; font-size: 15px; cursor: pointer; }
+  .show .smeta { color: var(--muted); font-size: 13px; display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; }
+  .show .sact { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; align-items: center; flex-wrap: wrap; }
+  .shows .newcard { border: 2px dashed var(--line); background: transparent; box-shadow: none; border-radius: var(--radius); display: grid; place-items: center; min-height: 230px; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 15px; }
+  .shows .newcard:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- slideshow editor ---------- */
+  .ed-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .ed-top .ed-name { font-size: 22px; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 3px 8px; border-radius: 8px; min-width: 200px; flex: 1; max-width: 460px; }
+  .ed-top .ed-name:hover, .ed-top .ed-name:focus { border-color: var(--line); outline: none; background: var(--card); }
+  .ed-saved { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
+  .ed-look { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; font-size: 14px; color: var(--muted); }
+  .ed-look label { display: inline-flex; align-items: center; gap: 6px; }
+  .ed-look select { width: auto; padding: 5px 8px; }
+  .ed-look input[type=color] { width: 38px; height: 30px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: var(--card); cursor: pointer; }
+  .ed-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .ed-strip { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 2px 6px 10px 2px; }
+  .ed-th { position: relative; display: grid; grid-template-columns: 20px 1fr; gap: 6px; align-items: start; cursor: pointer; }
+  .ed-th .no { font-size: 12px; color: var(--muted); text-align: right; padding-top: 2px; }
+  .ed-th .fr { border-radius: 6px; outline: 2px solid transparent; outline-offset: 2px; box-shadow: 0 0 0 1px var(--line); }
+  .ed-th.on .fr { outline-color: var(--accent); }
+  .ed-th.off .fr { opacity: .35; }
+  .ed-th .hid { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 99px; }
+  .ed-th.drop-before::before { content: ""; position: absolute; left: 26px; right: 0; top: -7px; height: 4px; border-radius: 2px; background: var(--accent); }
+  .ed-th.drop-after::after { content: ""; position: absolute; left: 26px; right: 0; bottom: -7px; height: 4px; border-radius: 2px; background: var(--accent); }
+  .ed-th.dragging { opacity: .4; }
+  .ed-add { margin-left: 26px; }
+  .fr { position: relative; aspect-ratio: 16/9; overflow: hidden; background: #fff; }
+  .ed-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .ed-prev { border-radius: 10px; box-shadow: 0 0 0 1px var(--line), var(--shadow); width: min(100%, 760px, calc((100vh - 330px) * 16 / 9)); min-width: 320px; }
+  .ed-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ed-bar b { font-size: 15px; margin-right: 6px; }
+  .ed-form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; max-width: 1000px; }
+  .ed-form .f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .ed-form .f.wide { grid-column: 1 / -1; }
+  .ed-form input[type=text], .ed-form textarea, .ed-form select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-weight: 400; font-size: 15px; }
+  .ed-form textarea { resize: vertical; line-height: 1.4; }
+  .ed-form .pic { display: flex; gap: 12px; align-items: center; }
+  .ed-form .pic img { width: 160px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: var(--screen); }
+  .gridwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; max-height: 460px; overflow-y: auto; }
+  table.grid { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.grid th, table.grid td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 0; }
+  table.grid th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
+  table.grid input { width: 100%; min-width: 90px; border: 0; background: transparent; padding: 7px 9px; font: inherit; color: var(--text); font-weight: 400; }
+  table.grid th input { font-weight: 650; }
+  table.grid th .fixed { display: block; padding: 7px 9px; font-weight: 650; color: var(--text); white-space: nowrap; text-align: left; }
+  table.grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--card); }
+  table.grid td.n input, table.grid th.n input { text-align: right; }
+  table.grid .rn { width: 34px; text-align: center; color: var(--muted); font-size: 12px; background: var(--bg); }
+  table.grid .rx { width: 30px; border-right: 0; text-align: center; }
+  table.grid .rx button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; width: 28px; height: 28px; border-radius: 6px; }
+  table.grid .rx button:hover { color: var(--bad); background: var(--bad-soft); }
+  .gridbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-weight: 400; }
+  .gridbar .hint { color: var(--muted); font-size: 13px; }
+  .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; max-height: 70vh; overflow-y: auto; padding: 2px; }
+  .tpl { border: 1px solid var(--line); border-radius: 10px; padding: 8px; cursor: pointer; background: var(--card); text-align: left; display: flex; flex-direction: column; gap: 6px; }
+  .tpl:hover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .tpl .fr { border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+  .tpl b { font-size: 14px; }
+  .tpl span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+  .modal-box.wide { max-width: 1040px; width: calc(100vw - 40px); }
+  @media (max-width: 860px) {
+    .ed-body { grid-template-columns: 1fr; }
+    .ed-strip { position: static; flex-direction: row; overflow-x: auto; max-height: none; }
+    .ed-th { width: 150px; flex: none; }
+    .ed-form { grid-template-columns: 1fr; }
+  }
   .ask-box { max-width: 520px; margin-top: 12vh; }
   .ask-box p { color: var(--muted); margin: 0 0 16px; }
   .ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -272,30 +388,42 @@
   </form>
 </div>
 
-<div id="appView" class="wrap hidden">
-  <header>
-    <div>
-      <h1>Conference Room Displays</h1>
-      <div class="sub" id="sub"></div>
+<div id="appView" class="app hidden">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="8" height="6" rx="1.2"/><rect x="13.5" y="5" width="8" height="6" rx="1.2"/><rect x="8" y="13" width="8" height="6" rx="1.2"/></svg></div>
+      <div><h1>SlideWall</h1><div class="sub" id="sub"></div></div>
     </div>
-    <span class="pill" id="statusPill"></span>
-    <div class="spacer"></div>
-    <button class="btn theme-btn" data-theme-toggle type="button"></button>
-    <button class="btn" id="identifyBtn" title="Shows each screen's name in big letters on the screens for a few seconds">Which screen is which?</button>
-    <div class="menu" id="pauseMenu">
-      <button class="btn warn" id="pauseBtn" data-menu>Pause screens ▾</button>
-      <div class="menu-list">
-        <button data-min="30">For 30 minutes</button>
-        <button data-min="60">For 1 hour</button>
-        <button data-min="120">For 2 hours</button>
-        <button data-min="240">For 4 hours</button>
-        <button data-min="morning">Until tomorrow at 7 AM</button>
-        <button data-min="0">Until I resume them</button>
+    <nav class="nav" id="nav">
+      <button data-nav="screens"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Screens</span></button>
+      <button data-nav="shows"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg><span>Slideshows</span></button>
+      <button data-nav="live"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Live info</span></button>
+      <button data-nav="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>PowerPoint files</span></button>
+      <div class="nav-gap"></div>
+      <button data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+      <button data-nav="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg><span>Help</span></button>
+      <button data-nav="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Activity log</span></button>
+    </nav>
+    <div class="side-foot">
+      <span class="pill" id="statusPill"></span>
+      <div class="menu up" id="pauseMenu">
+        <button class="btn warn" id="pauseBtn" data-menu>Pause screens ▾</button>
+        <div class="menu-list">
+          <button data-min="30">For 30 minutes</button>
+          <button data-min="60">For 1 hour</button>
+          <button data-min="120">For 2 hours</button>
+          <button data-min="240">For 4 hours</button>
+          <button data-min="morning">Until tomorrow at 7 AM</button>
+          <button data-min="0">Until I resume them</button>
+        </div>
       </div>
+      <button class="btn primary hidden" id="resumeBtn">Resume screens</button>
+      <button class="btn" id="identifyBtn" title="Shows each screen's name in big letters on the screens for a few seconds">Which screen is which?</button>
+      <button class="btn theme-btn" data-theme-toggle type="button"></button>
     </div>
-    <button class="btn primary hidden" id="resumeBtn">Resume screens</button>
-  </header>
+  </aside>
 
+  <main class="main">
   <div class="whatsnew hidden" id="whatsNew" role="status">
     <div class="wn-head"><b id="wnTitle"></b><button class="wn-x" id="wnClose" type="button" title="Close" aria-label="Close what's new">✕</button></div>
     <div class="wn-body" id="wnBody"></div>
@@ -308,27 +436,50 @@
   </div>
   <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
 
-  <section class="steps hidden" id="steps">
-    <div class="step"><div class="n">1</div><div><b>Add a PowerPoint</b><br><span>Drag it into the Slideshow library below.</span></div></div>
-    <div class="step"><div class="n">2</div><div><b>Pick a screen</b><br><span>It asks where to show it. Slides are ready in a minute or two.</span></div></div>
-    <div class="step"><div class="n">3</div><div><b>Updating it later?</b><br><span>Drop in the new file. If the name matches, it replaces the old one on the same screens.</span></div></div>
-    <button class="btn small" id="stepsHide">Got it</button>
-  </section>
+  <div class="banner hidden" id="pausedBanner">
+    <span id="pausedText"></span>
+    <div class="spacer"></div>
+    <button class="btn primary" id="resumeBtn2">Resume now</button>
+  </div>
+  <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
+  <section class="steps hidden" id="steps"><button class="hidden" id="stepsHide"></button></section>
 
-  <section>
-    <h2>What's on each screen</h2>
-    <p class="hint">Pick a slideshow for each screen. The screens change within a few seconds. Click a screen's name to rename it.</p>
+  <div class="view" data-view="screens">
+    <div class="vhead"><h2>Screens</h2></div>
+    <section>
+    <p class="hint">Pick what each screen shows: a slideshow, a PowerPoint file, or Live info. The screens change within a few seconds. Click a screen's name to rename it.</p>
     <div class="monitors" id="monitors"></div>
     <div class="allbar">
       <b>Same on every screen:</b>
       <select id="allSelect"></select>
       <button class="btn" id="allBtn">Apply to all</button>
     </div>
-  </section>
+    </section>
+  </div>
 
-  <section>
-    <h2>Slideshow library</h2>
-    <p class="hint">Add PowerPoint files here. To update one (like a new week's calendar), just drop in the new file, or use <b>Replace with updated file</b>. It stays on the same screens.</p>
+  <div class="view" data-view="shows">
+    <div class="vhead"><h2>Slideshows</h2><div class="spacer"></div><button class="btn primary" id="newShow">+ New slideshow</button></div>
+    <p class="vhint">Build slideshows here from ready-made slides: messages, big numbers, bar and line charts, top &amp; bottom lists, tables, pictures and Live info cards. Type or paste the words and numbers (straight from Excel works), and the screens update a few seconds later.</p>
+    <div class="shows" id="shows"></div>
+  </div>
+
+  <div class="view" data-view="editor" id="editor"></div>
+
+  <div class="view" data-view="live">
+    <div class="vhead"><h2>Live info</h2></div>
+    <p class="vhint">Weather, news, sports scores and more, always up to date. Show the whole rotation on a screen (pick <b>Live info</b> under Screens), or add single cards to a slideshow.</p>
+    <section>
+    <details id="liveDetails" class="flat">
+      <summary>Live info</summary>
+      <div class="body" id="liveBody">Loading…</div>
+    </details>
+    </section>
+  </div>
+
+  <div class="view" data-view="ppt">
+    <div class="vhead"><h2>PowerPoint files</h2></div>
+    <p class="vhint">PowerPoint files still work as before. Drop in a file and it becomes a slideshow you can put on a screen. To update one (like a new week's calendar), drop in the new file or use <b>Replace with updated file</b>; it stays on the same screens.</p>
+    <section>
     <div class="drop" id="drop">
       <div class="grow">Drag a PowerPoint file here, or</div>
       <label class="secs">Seconds per slide <input type="number" id="uploadSecs" min="2" max="3600" value="10"></label>
@@ -337,30 +488,12 @@
     </div>
     <div class="progress" id="progress"><div></div></div>
     <div class="decks" id="decks"></div>
-  </section>
+    </section>
+  </div>
 
-  <section>
-    <details id="liveDetails">
-      <summary>Live info screen: weather, news, sports scores and more</summary>
-      <div class="body" id="liveBody">Loading…</div>
-    </details>
-  </section>
-
-  <section>
-    <details>
-      <summary>Using the screens in a meeting</summary>
-      <div class="body help">
-        <ul style="margin:0;padding-left:20px">
-          <li>At the conference room PC, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, or move the mouse and click <b>Pause the displays</b>. The slideshows get out of the way.</li>
-          <li>They come back on their own after <b id="helpMins">2 hours</b>, or sooner by pressing <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> again or using Resume on this page.</li>
-          <li>The blue three-screen icon near the clock on that PC also has Pause and Resume.</li>
-          <li>To skip a slide without deleting it, hide it in PowerPoint (right-click the slide, <b>Hide Slide</b>) and replace the file here.</li>
-        </ul>
-        <div><button class="btn small" id="stepsShow">Show the 3 steps again</button></div>
-      </div>
-    </details>
-    <details>
-      <summary>Settings</summary>
+  <div class="view" data-view="settings">
+    <div class="vhead"><h2>Settings</h2></div>
+    <section>
       <div class="body">
         <div class="row">When someone pauses from the room, bring the slides back after
           <select id="defaultPause" style="width:auto">
@@ -405,22 +538,46 @@
           <button class="btn" id="logoutBtn">Sign out</button>
         </div>
       </div>
-    </details>
-    <details id="logDetails">
+    </section>
+  </div>
+
+  <div class="view" data-view="help">
+    <div class="vhead"><h2>Help</h2></div>
+    <section>
+      <h3 class="sh">Using the screens in a meeting</h3>
+      <div class="body help">
+        <ul style="margin:0;padding-left:20px">
+          <li>At the conference room PC, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, or move the mouse and click <b>Pause the displays</b>. The slideshows get out of the way.</li>
+          <li>They come back on their own after <b id="helpMins">2 hours</b>, or sooner by pressing <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> again or using Resume on this page.</li>
+          <li>The blue three-screen icon near the clock on that PC also has Pause and Resume.</li>
+          <li>To skip a slide without deleting it, hide it in PowerPoint (right-click the slide, <b>Hide Slide</b>) and replace the file here.</li>
+        </ul>
+        <button class="hidden" id="stepsShow"></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="view" data-view="log">
+    <div class="vhead"><h2>Activity log</h2></div>
+    <section>
+    <details id="logDetails" class="flat">
       <summary>Activity log</summary>
       <div class="body">
         <div class="row"><a class="btn small" href="/api/log/download">Download all logs (last 14 days)</a></div>
         <div class="log" id="log">Loading…</div>
       </div>
     </details>
-  </section>
+    </section>
+  </div>
+
   <footer class="foot">
     <span>SlideWall <span id="footVer"></span></span>
     <a href="https://github.com/slippinjimmy0/slidewall#readme" target="_blank" rel="noopener">How it works</a>
     <a href="https://github.com/slippinjimmy0/slidewall/releases" target="_blank" rel="noopener">What's new</a>
     <a href="https://github.com/slippinjimmy0/slidewall" target="_blank" rel="noopener">GitHub</a>
-    <a href="#" id="footTop">Back to top ↑</a>
+    <a href="#" id="footTop" class="hidden">Back to top ↑</a>
   </footer>
+  </main>
 </div>
 
 <div class="modal" id="previewModal">
@@ -576,7 +733,8 @@ function showApp() {
   $('#loginView').classList.add('hidden');
   $('#appView').classList.remove('hidden');
   let stepsHidden = false; try { stepsHidden = !!localStorage.getItem('slidewall-steps-hidden'); } catch {}
-  $('#steps').classList.toggle('hidden', stepsHidden);
+  $('#steps').classList.add('hidden');
+  showView(location.hash.slice(1) || localStorage.getItem('slidewall-view') || 'screens');
   refresh();
   clearInterval(pollTimer);
   pollTimer = setInterval(refresh, 3000);
@@ -636,10 +794,14 @@ async function refresh() {
   }
 }
 
+function deckGroups(selected) {
+  const opt = d => `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`;
+  const made = state.decks.filter(d => d.made), ppt = state.decks.filter(d => !d.made && d.version > 0);
+  return (made.length ? `<optgroup label="Slideshows">${made.map(opt).join('')}</optgroup>` : '')
+    + (ppt.length ? `<optgroup label="PowerPoint files">${ppt.map(opt).join('')}</optgroup>` : '');
+}
 function deckOptions(selected, noneLabel) {
-  const ready = state.decks.filter(d => d.version > 0);
-  return `<option value="">${esc(noneLabel)}</option>` + ready.map(d =>
-    `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+  return `<option value="">${esc(noneLabel)}</option>` + deckGroups(selected) +
     `<option value="live" ${selected === 'live' ? 'selected' : ''}>Live info (weather, news, scores…)</option>`;
 }
 
@@ -695,7 +857,7 @@ function render() {
   if (!busy(allSel.parentElement)) {
     const cur = allSel.value;
     allSel.innerHTML = `<option value="" disabled ${cur ? '' : 'selected'}>Choose a slideshow…</option>` +
-      s.decks.filter(d => d.version > 0).map(d => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
+      deckGroups(cur) +
       `<option value="live" ${cur === 'live' ? 'selected' : ''}>Live info (weather, news, scores…)</option>` +
       `<option value="__off" ${cur === '__off' ? 'selected' : ''}>Nothing (all screens off)</option>`;
   }
@@ -703,7 +865,8 @@ function render() {
   // Library
   const decks = $('#decks');
   if (!busy(decks)) {
-    decks.innerHTML = s.decks.length ? s.decks.map(d => {
+    const ppts = s.decks.filter(d => !d.made);
+    decks.innerHTML = ppts.length ? ppts.map(d => {
       const status = d.status === 'ready' ? '' :
         d.status === 'error' ? `<span class="badge error">Couldn't convert</span>` :
         `<span class="badge work">${d.status === 'queued' ? 'Waiting to convert…' : 'Converting…'}</span>`;
@@ -742,8 +905,10 @@ function render() {
           </div>
         </div>
       </div>`;
-    }).join('') : '<div class="empty">No slideshows yet. Upload a PowerPoint to get started.</div>';
+    }).join('') : '<div class="empty">No PowerPoint files yet.</div>';
   }
+  renderShows();
+  if (ed && $('#edShowOn') && !busy($('#edShowOn'))) { const d = s.decks.find(x => x.id === ed.id); if (d) $('#edShowOn').innerHTML = showOnMenu(d, 'btn primary'); }
 }
 
 // ---------- monitor actions ----------
@@ -883,7 +1048,7 @@ function upload(file, deckId) {
 }
 
 // ---------- library actions ----------
-$('#decks').addEventListener('click', async e => {
+const libraryClick = async e => {
   const t = e.target.closest('button,[data-preview]'); if (!t || 'menu' in t.dataset) return;
   const d = id => state.decks.find(x => x.id === id);
   try {
@@ -904,15 +1069,18 @@ $('#decks').addEventListener('click', async e => {
       const where = deck.showingOn.length ? ` It's showing on ${screensText(deck.showingOn)}, which will go blank.` : '';
       const ok = await ask({
         title: `Delete "${deck.name}"?`,
-        text: `This removes it from the library for good.${where} Your original PowerPoint file isn't affected.`,
+        text: deck.made ? `This deletes the slideshow and all its slides for good.${where}` : `This removes it from the library for good.${where} Your original PowerPoint file isn't affected.`,
         buttons: [{ label: 'Delete it', value: true }, { label: 'Keep it', value: false, primary: true }],
       });
       if (!ok) return;
-      await api('DELETE', `/api/decks/${deck.id}`); toast('Deleted'); refresh();
+      await api('DELETE', `/api/decks/${deck.id}`); toast('Deleted');
+      if (curView === 'editor' && ed?.id === deck.id) { ed = null; showView('shows', true); }
+      refresh();
     }
     else if (t.dataset.preview) openPreview(d(t.dataset.preview));
   } catch (err) { toast(err.message); }
-});
+};
+for (const box of ['#decks', '#shows', '#editor']) $(box).addEventListener('click', libraryClick);
 $('#decks').addEventListener('change', async e => {
   const n = e.target.dataset.deckName, s = e.target.dataset.deckSecs;
   try {
@@ -1309,7 +1477,7 @@ function renderLive() {
     </div>`;
 
   $('#liveBody').innerHTML = `
-    <p class="live-intro">Pick <b>Live info</b> in a screen's dropdown at the top of this page to show these cards on it.
+    <p class="live-intro">Pick <b>Live info</b> for a screen under <a href="#screens" data-nav-link="screens">Screens</a> to show these cards on it.
       ${usedBy.length ? `Showing now on: <b>${esc(usedBy.join(', '))}</b>.` : 'No screen is showing it yet.'}</p>
     ${live.problem ? `<div class="live-problem">${esc(live.problem)}</div>` : ''}
     <div class="ltabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-ltab="${k}" class="${liveTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -1548,6 +1716,472 @@ $('#liveBody').addEventListener('keydown', e => {
 });
 
 boot().catch(() => showLogin(false));
+</script>
+<script>
+// ---------- pages (the menu on the left) ----------
+const VIEWS = ['screens', 'shows', 'editor', 'live', 'ppt', 'settings', 'help', 'log'];
+let curView = null, curHash = null;
+function showView(v, push) {
+  let id = null;
+  if (v.startsWith('show/')) { id = v.slice(5); v = 'editor'; }
+  if (!VIEWS.includes(v) || (v === 'editor' && !id)) v = 'screens';
+  const hash = v === 'editor' ? 'show/' + id : v;
+  if (hash === curHash) return;
+  if (curView === 'editor') closeEditor();
+  curView = v; curHash = hash;
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('on', el.dataset.view === v));
+  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (v === 'editor' ? 'shows' : v)));
+  if (location.hash.slice(1) !== hash) push ? history.pushState(null, '', '#' + hash) : history.replaceState(null, '', '#' + hash);
+  if (v !== 'editor') try { localStorage.setItem('slidewall-view', v); } catch {}
+  if (v === 'live') { const d = $('#liveDetails'); if (!d.open) d.open = true; else fitThumbs(); }
+  if (v === 'log') { const d = $('#logDetails'); if (!d.open) d.open = true; }
+  if (v === 'editor') openEditor(id);
+  if (v === 'shows') loadSlidesJs().catch(() => {});
+  window.scrollTo(0, 0);
+}
+$('#nav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) showView(b.dataset.nav, true); });
+window.addEventListener('popstate', () => showView(location.hash.slice(1) || 'screens'));
+
+let swReady = null;
+function loadSlidesJs() {
+  return swReady ||= new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = '/made/slides.js';
+    sc.onload = res;
+    sc.onerror = () => { swReady = null; sc.remove(); rej(new Error("The slide templates couldn't be loaded.")); };
+    document.head.appendChild(sc);
+  });
+}
+
+// ---------- slideshows list ----------
+const ALL_CARDS = [['clock', 'Clock'], ['weather', 'Weather now'], ['forecast', '7-day forecast'], ['radar', 'Radar'], ['alerts', 'Weather alerts'],
+  ['news', 'National news'], ['localnews', 'Local news'], ['scores', 'Scores'], ['schedule', 'Coming up'], ['markets', 'Markets'], ['stocks', 'Stocks'],
+  ['quote', 'Quote of the day'], ['traffic', 'Traffic'], ['history', 'On this day'], ['countdowns', 'Countdowns'], ['celebrations', 'Birthdays & anniversaries']];
+function showOnMenu(d, cls = 'btn small primary') {
+  const s = state;
+  return `<div class="menu">
+    <button class="${cls}" data-menu>Show on… ▾</button>
+    <div class="menu-list">
+      ${s.monitors.map(m => `<button data-show="${d.id}" data-screen="${m.number}">${d.showingOn.includes(m.number) ? '✓ ' : ''}${esc(screenName(m))}</button>`).join('')}
+      ${s.monitors.length > 1 ? `<button data-show-all="${d.id}">Every screen</button>` : ''}
+      ${d.showingOn.length ? `<hr><button data-show-off="${d.id}">Take it off the screens</button>` : ''}
+    </div></div>`;
+}
+let showsKey = null;
+function renderShows() {
+  const box = $('#shows');
+  if (!state || busy(box)) return;
+  const made = state.decks.filter(d => d.made);
+  const key = JSON.stringify([made.map(d => [d.id, d.name, d.version, d.slideCount, d.seconds, d.showingOn, d.status]), state.monitors.map(m => screenName(m))]);
+  if (key === showsKey) return;
+  showsKey = key;
+  box.innerHTML = made.map(d => {
+    const on = d.showingOn.length ? `<span class="badge on">On ${esc(screensText(d.showingOn).replace(/^the /, ''))}</span>` : '';
+    return `<div class="show">
+      <div class="sthumb" data-edit="${d.id}">${d.thumb ? `<img src="${d.thumb}" alt="">` : d.status === 'rendering' ? 'Drawing the slides…' : 'No slides yet'}</div>
+      <div class="sbody">
+        <div class="sname" data-edit="${d.id}">${esc(d.name)}</div>
+        <div class="smeta"><span>${d.slideCount} slide${d.slideCount === 1 ? '' : 's'} · ${d.seconds} s each</span>${on}${d.status === 'error' ? `<span class="badge error" title="${esc(d.error || '')}">Couldn't draw the slides</span>` : ''}</div>
+        <div class="sact">
+          <button class="btn small" data-edit="${d.id}">Edit</button>
+          ${showOnMenu(d)}
+          <div class="menu">
+            <button class="btn small" data-menu title="More options">⋯</button>
+            <div class="menu-list">
+              <button data-copy="${d.id}">Make a copy (for next week or month)</button>
+              <button class="danger" data-delete="${d.id}">Delete…</button>
+            </div>
+          </div>
+        </div>
+      </div></div>`;
+  }).join('') + `<button class="newcard" data-new>+ New slideshow</button>`;
+}
+async function newShow() {
+  try {
+    const { id } = await api('POST', '/api/made', { name: 'New slideshow' });
+    await refresh();
+    showView('show/' + id, true);
+    setTimeout(() => { const n = $('#edName'); if (n) { n.focus(); n.select(); } }, 400);
+  } catch (err) { toast(err.message); }
+}
+$('#newShow').addEventListener('click', newShow);
+$('#shows').addEventListener('click', async e => {
+  const t = e.target.closest('[data-edit],[data-copy],[data-new]'); if (!t) return;
+  if ('new' in t.dataset) return newShow();
+  if (t.dataset.edit) return showView('show/' + t.dataset.edit, true);
+  if (t.dataset.copy) {
+    const d = state.decks.find(x => x.id === t.dataset.copy);
+    try { await api('POST', `/api/made/${d.id}/copy`, {}); toast(`Made a copy of "${d.name}"`); refresh(); } catch (err) { toast(err.message); }
+  }
+});
+
+// ---------- slideshow editor ----------
+let ed = null;              // { id, name, seconds, made: { look, accent, font, logo, slides }, sel }
+let edTimer = null, edChain = Promise.resolve(), edDragFrom = null;
+const frObs = new ResizeObserver(list => list.forEach(en => { const inner = en.target.firstElementChild; if (inner) inner.style.transform = `scale(${en.target.clientWidth / 1920})`; }));
+const lookOf = () => ({ look: ed.made.look, accent: ed.made.accent, font: ed.made.font, logo: ed.made.logo, logoLight: ed.logoLight });
+const curSlide = () => ed?.made.slides[ed.sel];
+const newId = () => Math.random().toString(36).slice(2, 10);
+function drawFrame(fr, slide, look) {
+  let inner = fr.firstElementChild;
+  if (!inner) { inner = document.createElement('div'); fr.appendChild(inner); frObs.observe(fr); }
+  inner.style.transform = `scale(${(fr.clientWidth || 200) / 1920})`;
+  return window.SW ? SW.render(inner, slide, look || lookOf()).catch(() => {}) : null;
+}
+
+async function openEditor(id) {
+  const box = $('#editor');
+  box.innerHTML = '<p class="vhint">Opening…</p>';
+  try {
+    await loadSlidesJs();
+    const d = await api('GET', `/api/made/${id}`);
+    ed = { id, name: d.name, seconds: d.seconds, made: d.made, sel: 0, logoLight: d.logoLight };
+    ed.made.slides ||= [];
+    ed.made.slides.forEach(s => { s.id ||= newId(); });
+    renderEditor();
+  } catch (err) { toast(err.message); showView('shows'); }
+}
+function closeEditor() {
+  if (ed && edTimer) saveNow();
+  ed = null;
+  $('#editor').innerHTML = '';
+}
+
+function renderEditor() {
+  const d = state?.decks.find(x => x.id === ed.id);
+  const M = ed.made;
+  $('#editor').innerHTML = `
+    <div class="ed-top">
+      <button class="btn" data-ed="back">← Slideshows</button>
+      <input class="ed-name" id="edName" value="${esc(ed.name)}" maxlength="80" title="Click to rename">
+      <span id="edShowOn">${d ? showOnMenu(d, 'btn primary') : ''}</span>
+      <span class="ed-saved" id="edSaved">All changes saved</span>
+    </div>
+    <div class="ed-look">
+      <label>Seconds per slide <input type="number" id="edSecs" min="2" max="3600" value="${ed.seconds}"></label>
+      <label>Look ${pickList('edLook', [['light', 'Light'], ['dark', 'Dark'], ['color', 'Bold color']], M.look)}</label>
+      <label>Color <input type="color" id="edAccent" value="${esc(M.accent)}"></label>
+      <label>Font ${pickList('edFont', [['standard', 'Standard'], ['modern', 'Modern'], ['friendly', 'Friendly'], ['bold', 'Bold headings'], ['classic', 'Classic']], M.font)}</label>
+      <label title="The logo uploaded under Live info → Look"><input type="checkbox" id="edLogo" ${M.logo ? 'checked' : ''}> Company logo</label>
+    </div>
+    <div class="ed-body"><div class="ed-strip" id="edStrip"></div><div class="ed-main" id="edMain"></div></div>`;
+  renderStrip();
+  renderMain();
+}
+function renderStrip() {
+  const strip = $('#edStrip'); if (!strip) return;
+  let n = 0;
+  strip.innerHTML = ed.made.slides.map((s, i) => `<div class="ed-th ${i === ed.sel ? 'on' : ''} ${s.hidden ? 'off' : ''}" draggable="true" data-i="${i}" title="${esc(SW.TEMPLATES[s.kind]?.name || '')}. Drag to move it.">
+      <span class="no">${s.hidden ? '–' : ++n}</span><div class="fr"></div>${s.hidden ? '<span class="hid">Skipped</span>' : ''}</div>`).join('')
+    + `<button class="btn small ed-add" data-ed="add">+ Add slide</button>`;
+  strip.querySelectorAll('.ed-th').forEach(th => drawFrame(th.querySelector('.fr'), ed.made.slides[+th.dataset.i]));
+}
+function renderMain() {
+  const main = $('#edMain'); if (!main) return;
+  const s = curSlide();
+  if (!s) {
+    main.innerHTML = `<div class="ed-form" style="display:block"><h3 style="margin:0 0 6px">Add the first slide</h3>
+      <p class="hint" style="margin:0 0 14px">Pick what kind of slide. You can add as many as you like and drag them into any order.</p>${tplGrid()}</div>`;
+    drawTplFrames(main);
+    return;
+  }
+  const T = SW.TEMPLATES[s.kind] || { name: s.kind, fields: [] };
+  const visibleNo = ed.made.slides.slice(0, ed.sel + 1).filter(x => !x.hidden).length;
+  main.innerHTML = `
+    <div class="fr ed-prev" id="edPrev"></div>
+    <div class="ed-bar">
+      <b>${s.hidden ? 'Skipped slide' : 'Slide ' + visibleNo}: ${esc(T.name)}</b>
+      <button class="btn small" data-ed="up" ${ed.sel === 0 ? 'disabled' : ''}>↑ Move up</button>
+      <button class="btn small" data-ed="down" ${ed.sel === ed.made.slides.length - 1 ? 'disabled' : ''}>↓ Move down</button>
+      <button class="btn small" data-ed="dup">Duplicate</button>
+      <button class="btn small" data-ed="hide" title="Keeps the slide here but leaves it off the screens">${s.hidden ? 'Show it again' : 'Skip this slide'}</button>
+      <button class="btn small danger" data-ed="del">Delete</button>
+    </div>
+    <div class="ed-form" id="edForm"></div>`;
+  renderForm();
+  drawPreview();
+}
+function drawPreview() {
+  const s = curSlide(); if (!s) return;
+  const p = $('#edPrev'); if (p) drawFrame(p, s);
+  const th = document.querySelector(`.ed-th[data-i="${ed.sel}"] .fr`); if (th) drawFrame(th, s);
+}
+let previewQueued = false;
+function queuePreview() { if (previewQueued) return; previewQueued = true; requestAnimationFrame(() => { previewQueued = false; drawPreview(); }); }
+
+// ----- the form for one slide -----
+const gridField = s => (SW.TEMPLATES[s.kind]?.fields || []).find(f => f.t === 'grid');
+function fixCols(f, s) {
+  if (f.fixed) s.cols = f.fixed.map((n, i) => f.headEdit?.includes(i) ? (s.cols?.[i] ?? n) : n);
+  else if (f.series) {
+    const k = Math.max(1, Math.min(f.series, (s.cols?.length || 2) - 1));
+    s.cols = [f.first, ...Array.from({ length: k }, (_, i) => s.cols?.[i + 1] ?? (k === 1 ? 'Number' : `Number ${i + 1}`))];
+  }
+  else if (f.table && !s.cols?.length) s.cols = ['Column 1', 'Column 2', 'Column 3'];
+  s.rows ||= [];
+}
+function setColCount(f, s, n) {
+  const want = f.series ? n + 1 : n;
+  const cur = s.cols.length;
+  if (want > cur) for (let i = cur; i < want; i++) s.cols.push(f.series ? `Number ${i}` : `Column ${i + 1}`);
+  else s.cols.length = want;
+  if (f.series && want === 2 && /^Number \d$/.test(s.cols[1])) s.cols[1] = 'Number';
+  if (f.series && want > 2 && s.cols[1] === 'Number') s.cols[1] = 'Number 1';
+}
+const headEditable = (f, i) => !!f.table || (!!f.series && i > 0) || !!f.headEdit?.includes(i);
+function shownRows(f, s) { return Math.min(f.max, Math.max(s.rows.length + 1, f.max <= 6 ? f.max : 5)); }
+function gridHtml(f, s) {
+  fixCols(f, s);
+  const numCol = c => f.num?.includes(c);
+  const rows = shownRows(f, s);
+  const head = `<tr><th class="rn"></th>${s.cols.map((c, i) => `<th class="${numCol(i) ? 'n' : ''}">${headEditable(f, i)
+    ? `<input data-h="${i}" value="${esc(c)}" title="Column name (shown on the slide)">` : `<span class="fixed">${esc(c)}</span>`}</th>`).join('')}<th class="rx"></th></tr>`;
+  let body = '';
+  for (let r = 0; r < rows; r++) {
+    const row = s.rows[r] || [];
+    body += `<tr><td class="rn">${r + 1}</td>${s.cols.map((_, c) => `<td class="${numCol(c) ? 'n' : ''}"><input data-r="${r}" data-c="${c}" value="${esc(row[c] ?? '')}"></td>`).join('')}
+      <td class="rx">${r < s.rows.length ? `<button data-ed="delrow" data-r="${r}" title="Remove this row">×</button>` : ''}</td></tr>`;
+  }
+  const count = f.series ? `<label>Numbers per row ${pickList('edCols', [1, 2, 3].slice(0, f.series).map(n => [String(n), String(n)]), String(s.cols.length - 1))}</label>`
+    : f.table ? `<label>Columns ${pickList('edCols', [1, 2, 3, 4, 5, 6, 7, 8].map(n => [String(n), String(n)]), String(s.cols.length))}</label>` : '';
+  return `<div class="f wide"><span>${f.series ? 'Names and numbers' : f.table ? 'Table' : 'Numbers'}</span>
+    <div class="gridwrap"><table class="grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    <div class="gridbar">${count}
+      ${f.num ? '<button class="btn small" data-ed="clearnums" title="Keeps the names, empties the numbers (for a new week or month)">Clear the numbers</button>' : ''}
+      <button class="btn small" data-ed="clearall">Clear all</button>
+      <span class="hint">Tip: copy the cells in Excel, click a box here and press Ctrl+V. ${f.max > 6 ? `Up to ${f.max} rows.` : ''}</span></div></div>`;
+}
+function fieldHtml(f, s) {
+  const v = s[f.k] ?? '';
+  const lab = `<span>${esc(f.label)}</span>`;
+  switch (f.t) {
+    case 'text': return `<label class="f">${lab}<input type="text" data-k="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph || '')}"></label>`;
+    case 'area': return `<label class="f wide">${lab}<textarea data-k="${f.k}" rows="${f.rows || 4}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></label>`;
+    case 'select': return `<label class="f">${lab}<select data-k="${f.k}">${f.opts.map(([o, n]) => `<option value="${o}" ${String(v || f.opts[0][0]) === o ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+    case 'card': return `<label class="f">${lab}<select data-k="${f.k}">${ALL_CARDS.map(([o, n]) => `<option value="${o}" ${v === o ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <span style="font-weight:400">It stays up to date on the screens, using the settings under <a href="#live" data-goto="live">Live info</a>.</span></label>`;
+    case 'picture': return `<div class="f wide">${lab}<div class="pic">${s.url ? `<img src="${esc(s.url)}" alt="">` : ''}
+      <button class="btn" data-ed="pic">${s.url ? 'Choose a different picture…' : 'Choose a picture…'}</button><input type="file" id="edPicFile" accept="image/*" class="hidden"></div></div>`;
+    case 'grid': return gridHtml(f, s);
+  }
+  return '';
+}
+function renderForm(keepFocus) {
+  const form = $('#edForm'), s = curSlide(); if (!form || !s) return;
+  let focus = null;
+  if (keepFocus) {
+    const a = document.activeElement;
+    if (a && form.contains(a)) focus = { sel: a.dataset.r !== undefined ? `[data-r="${a.dataset.r}"][data-c="${a.dataset.c}"]` : a.dataset.h !== undefined ? `[data-h="${a.dataset.h}"]` : a.dataset.k ? `[data-k="${a.dataset.k}"]` : null, pos: a.selectionStart };
+  }
+  form.innerHTML = (SW.TEMPLATES[s.kind]?.fields || []).map(f => fieldHtml(f, s)).join('');
+  if (focus?.sel) { const el = form.querySelector(focus.sel); if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch {} } }
+}
+
+// ----- adding slides -----
+function tplGrid() {
+  return `<div class="tpl-grid">${Object.entries(SW.TEMPLATES).map(([k, t]) => `<button class="tpl" data-tpl="${k}"><div class="fr" data-tplfr="${k}"></div><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></button>`).join('')}</div>`;
+}
+function drawTplFrames(root) {
+  root.querySelectorAll('[data-tplfr]').forEach(fr => drawFrame(fr, { kind: fr.dataset.tplfr, ...SW.TEMPLATES[fr.dataset.tplfr].sample() }));
+}
+function openTemplates() {
+  let m = $('#tplModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.className = 'modal'; m.id = 'tplModal';
+    m.innerHTML = `<div class="modal-box wide"><div class="modal-head"><h3>Add a slide</h3><button class="btn" data-tplclose>Cancel</button></div>${tplGrid()}</div>`;
+    document.body.appendChild(m);
+    m.addEventListener('click', e => {
+      if (e.target === m || e.target.closest('[data-tplclose]')) return m.classList.remove('open');
+      const t = e.target.closest('[data-tpl]'); if (t) { m.classList.remove('open'); addSlide(t.dataset.tpl); }
+    });
+  }
+  m.classList.add('open');
+  drawTplFrames(m);
+}
+function addSlide(kind) {
+  const s = { id: newId(), kind };
+  const f = SW.TEMPLATES[kind].fields;
+  for (const x of f) if (x.t === 'select' && x.k !== 'format') s[x.k] = x.opts[0][0];
+  if (kind === 'topbottom') s.count = '5';
+  if (kind === 'live') s.card = 'weather';
+  const g = f.find(x => x.t === 'grid'); if (g) fixCols(g, s);
+  const at = ed.made.slides.length ? ed.sel + 1 : 0;
+  ed.made.slides.splice(at, 0, s);
+  ed.sel = at;
+  renderStrip(); renderMain(); changed();
+  setTimeout(() => $('#edForm input[type=text], #edForm textarea, #edForm table input')?.focus(), 50);
+}
+
+// ----- saving -----
+function changed() {
+  setSaved('Saving…');
+  clearTimeout(edTimer);
+  edTimer = setTimeout(saveNow, 800);
+}
+function setSaved(t) { const el = $('#edSaved'); if (el) el.textContent = t; }
+function saveNow() {
+  clearTimeout(edTimer); edTimer = null;
+  if (!ed) return;
+  const id = ed.id, body = JSON.parse(JSON.stringify({ name: ed.name, seconds: ed.seconds, made: ed.made }));
+  edChain = edChain.then(async () => {
+    try {
+      await api('PUT', `/api/made/${id}`, body);
+      if (ed?.id === id && !edTimer) setSaved('Saved. The screens show it in a few seconds.');
+      showsKey = null;
+    } catch (err) { if (ed?.id === id) setSaved('Not saved: ' + err.message); toast(err.message); }
+  });
+}
+
+// ----- editor events -----
+$('#editor').addEventListener('input', e => {
+  if (!ed) return;
+  const t = e.target, s = curSlide();
+  if (t.id === 'edName') { ed.name = t.value; return changed(); }
+  if (t.id === 'edSecs') { const n = Number(t.value); if (n >= 2 && n <= 3600) { ed.seconds = n; changed(); } return; }
+  if (t.id === 'edAccent') { ed.made.accent = t.value; return lookChanged(); }
+  if (!s || t.tagName === 'SELECT') return;   // dropdowns are handled on change
+  if (t.dataset.k) { s[t.dataset.k] = t.value; }
+  else if (t.dataset.h !== undefined) s.cols[+t.dataset.h] = t.value;
+  else if (t.dataset.r !== undefined) {
+    const f = gridField(s), r = +t.dataset.r, c = +t.dataset.c, rowsBefore = shownRows(f, s);
+    while (s.rows.length <= r) s.rows.push([]);
+    s.rows[r][c] = t.value;
+    if (shownRows(f, s) !== rowsBefore) renderForm(true);   // typing in the last row adds an empty one below
+  }
+  else return;
+  queuePreview(); changed();
+});
+$('#editor').addEventListener('change', e => {
+  if (!ed) return;
+  const t = e.target, s = curSlide();
+  if (t.id === 'edLook') { ed.made.look = t.value; return lookChanged(); }
+  if (t.id === 'edFont') { ed.made.font = t.value; return lookChanged(); }
+  if (t.id === 'edLogo') { ed.made.logo = t.checked; return lookChanged(); }
+  if (!s) return;
+  if (t.id === 'edCols') { setColCount(gridField(s), s, Number(t.value)); renderForm(); queuePreview(); return changed(); }
+  if (t.id === 'edPicFile' && t.files[0]) return uploadPicture(t.files[0], s);
+  if (t.dataset.k && t.tagName === 'SELECT') { s[t.dataset.k] = t.value; queuePreview(); return changed(); }
+});
+function lookChanged() {
+  renderStrip(); drawPreview(); changed();
+}
+async function uploadPicture(file, s) {
+  const fd = new FormData(); fd.append('file', file);
+  setSaved('Uploading the picture…');
+  try {
+    const res = await fetch(`/api/made/${ed.id}/pictures`, { method: 'POST', body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'The picture didn\'t upload.');
+    s.url = data.url;
+    renderForm(); drawPreview(); changed();
+  } catch (err) { toast(err.message); setSaved(''); }
+}
+$('#editor').addEventListener('paste', e => {
+  const inp = e.target.closest('table.grid input'); if (!inp || !ed) return;
+  const text = e.clipboardData.getData('text/plain');
+  if (!/[\t\n]/.test(text.replace(/\s+$/, ''))) return;   // one value: let it paste normally
+  e.preventDefault();
+  const s = curSlide(), f = gridField(s);
+  let lines = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(l => l.split('\t'));
+  let r0 = inp.dataset.h !== undefined ? -1 : +inp.dataset.r;
+  const c0 = +(inp.dataset.c ?? inp.dataset.h);
+  const width = c0 + Math.max(...lines.map(l => l.length));
+  if (f.series && width > s.cols.length) setColCount(f, s, Math.min(f.series, width - 1));
+  if (f.table && width > s.cols.length) setColCount(f, s, Math.min(8, width));
+  // A first line of column names (words above numbers) goes into the column names.
+  const isHead = lines.length > 1 && r0 <= 0 && lines[0].some((v, j) => v.trim() && SW.num(v) === null && SW.num(lines[1][j]) !== null && (j > 0 || c0 > 0));
+  if (isHead) {
+    lines[0].forEach((v, j) => { if (c0 + j < s.cols.length && headEditable(f, c0 + j) && v.trim()) s.cols[c0 + j] = v.trim(); });
+    lines = lines.slice(1);
+  }
+  if (r0 < 0) r0 = 0;
+  lines.forEach((l, i) => {
+    const r = r0 + i; if (r >= f.max) return;
+    while (s.rows.length <= r) s.rows.push([]);
+    l.forEach((v, j) => { if (c0 + j < s.cols.length) s.rows[r][c0 + j] = v.trim(); });
+  });
+  renderForm(); queuePreview(); changed();
+  toast(`Pasted ${Math.min(lines.length, f.max - r0)} row${lines.length === 1 ? '' : 's'}`);
+});
+$('#editor').addEventListener('keydown', e => {
+  // Enter in a grid box moves down a row, like Excel.
+  const inp = e.target.closest('table.grid input');
+  if (inp && e.key === 'Enter') {
+    e.preventDefault();
+    const sel = inp.dataset.h !== undefined ? `[data-r="0"][data-c="${inp.dataset.h}"]` : `[data-r="${+inp.dataset.r + (e.shiftKey ? -1 : 1)}"][data-c="${inp.dataset.c}"]`;
+    $('#edForm').querySelector(sel)?.focus();
+  }
+  if (e.target.id === 'edName' && e.key === 'Enter') e.target.blur();
+});
+$('#editor').addEventListener('click', async e => {
+  if (!ed) return;
+  const go = e.target.closest('[data-goto]');
+  if (go) { e.preventDefault(); return showView(go.dataset.goto, true); }
+  const th = e.target.closest('.ed-th');
+  if (th) { ed.sel = +th.dataset.i; document.querySelectorAll('.ed-th').forEach(x => x.classList.toggle('on', x === th)); return renderMain(); }
+  const tp = e.target.closest('[data-tpl]');
+  if (tp) return addSlide(tp.dataset.tpl);
+  const b = e.target.closest('[data-ed]'); if (!b) return;
+  const S = ed.made.slides, s = curSlide(), i = ed.sel;
+  switch (b.dataset.ed) {
+    case 'back': return showView('shows', true);
+    case 'add': return openTemplates();
+    case 'up': case 'down': {
+      const j = i + (b.dataset.ed === 'up' ? -1 : 1);
+      if (j < 0 || j >= S.length) return;
+      [S[i], S[j]] = [S[j], S[i]]; ed.sel = j; break;
+    }
+    case 'dup': S.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(s)), id: newId() }); ed.sel = i + 1; break;
+    case 'hide': s.hidden = !s.hidden; if (!s.hidden) delete s.hidden; break;
+    case 'del': {
+      const ok = await ask({ title: 'Delete this slide?', text: 'You can\'t undo this. To leave it off the screens for now, use "Skip this slide" instead.',
+        buttons: [{ label: 'Delete it', value: true }, { label: 'Keep it', value: false, primary: true }] });
+      if (!ok) return;
+      S.splice(i, 1); ed.sel = Math.max(0, Math.min(i, S.length - 1)); break;
+    }
+    case 'pic': return $('#edPicFile').click();
+    case 'delrow': s.rows.splice(+b.dataset.r, 1); renderForm(); queuePreview(); return changed();
+    case 'clearnums': {
+      const f = gridField(s);
+      s.rows.forEach(r => f.num.forEach(c => { if (r[c] !== undefined) r[c] = ''; }));
+      renderForm(); queuePreview(); toast('Numbers cleared. The names are still there.'); return changed();
+    }
+    case 'clearall': {
+      const ok = await ask({ title: 'Clear the whole table?', buttons: [{ label: 'Clear it', value: true }, { label: 'Cancel', value: false, primary: true }] });
+      if (!ok) return;
+      s.rows = []; renderForm(); queuePreview(); return changed();
+    }
+    default: return;
+  }
+  renderStrip(); renderMain(); changed();
+});
+// Drag slides in the strip to reorder them.
+$('#editor').addEventListener('dragstart', e => {
+  const th = e.target.closest('.ed-th'); if (!th) return;
+  edDragFrom = +th.dataset.i; th.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(edDragFrom));
+});
+const clearDrop = () => document.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+$('#editor').addEventListener('dragover', e => {
+  const th = e.target.closest('.ed-th'); if (!th || edDragFrom === null) return;
+  e.preventDefault();
+  const r = th.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+  clearDrop(); th.classList.add(after ? 'drop-after' : 'drop-before');
+});
+$('#editor').addEventListener('drop', e => {
+  const th = e.target.closest('.ed-th'); if (!th || edDragFrom === null) return;
+  e.preventDefault();
+  const r = th.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+  let to = +th.dataset.i + (after ? 1 : 0);
+  const S = ed.made.slides, [moved] = S.splice(edDragFrom, 1);
+  if (to > edDragFrom) to--;
+  S.splice(to, 0, moved);
+  ed.sel = to; edDragFrom = null; clearDrop();
+  renderStrip(); renderMain(); changed();
+});
+$('#editor').addEventListener('dragend', () => { edDragFrom = null; clearDrop(); document.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
+window.addEventListener('beforeunload', () => { if (ed && edTimer) saveNow(); });
 </script>
 </body>
 </html>

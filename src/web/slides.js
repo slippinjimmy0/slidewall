@@ -1,0 +1,458 @@
+// Slide templates for slideshows built on the control page. Used in two places:
+// the editor (index.html) draws previews with it, and SlideWall's hidden renderer (made.html) draws the
+// pictures the screens show. Every slide is laid out at 1920×1080 and scaled down for previews.
+(() => {
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- numbers ----------
+// Takes what people type or paste from Excel: "1,234", "$1,234.50", "21.9%", "(12)", "-3".
+function num(v) {
+  const t = String(v ?? '').trim().replace(/\s+/g, '');
+  if (!t || !/^\(?[-−–+]?\$?[-−–]?(\d[\d,]*)?(\.\d+)?%?\)?$/.test(t) || !/\d/.test(t)) return null;
+  const neg = /^\(.*\)$/.test(t) || /^[-−–]|^\$[-−–]/.test(t);
+  const n = parseFloat(t.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) ? (neg ? -n : n) : null;
+}
+// How to write the numbers: from the format picked, or from how they were typed.
+function numberStyle(cells, format) {
+  const typed = cells.map(c => String(c ?? '').trim()).filter(c => num(c) !== null);
+  const f = format && format !== 'auto' ? format
+    : typed.some(c => c.includes('%')) ? 'percent' : typed.some(c => c.includes('$')) ? 'money' : 'number';
+  const decimals = Math.min(2, Math.max(0, ...typed.map(c => (/\.(\d+)/.exec(c.replace(/[^0-9.]/g, '')) || [, ''])[1].length)));
+  return { f, d: decimals };
+}
+// A value as it goes on a slide: as typed (keeps "+12.4%"), unless a number format was picked.
+const shown = (raw, n, st, format) => !format || format === 'auto' ? String(raw ?? '').trim() : fmt(n, st);
+function fmt(n, st) {
+  if (n === null || n === undefined) return '';
+  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: st.d, maximumFractionDigits: st.d });
+  const sign = n < 0 ? '-' : '';
+  return st.f === 'money' ? `${sign}$${s}` : st.f === 'percent' ? `${sign}${s}%` : sign + s;
+}
+// Round chart scale steps (1, 2, 2.5, 5 × 10ⁿ).
+function scale(lo, hi, count = 5) {
+  if (lo === hi) { hi = lo + (lo === 0 ? 1 : Math.abs(lo) * .2); }
+  const raw = (hi - lo) / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw - 1e-12);
+  const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step;
+  const ticks = []; for (let v = a; v <= b + step / 2; v += step) ticks.push(+v.toFixed(10));
+  return { lo: a, hi: b, ticks };
+}
+const rowsWith = (rows, cols) => (rows || []).filter(r => r && r.slice(0, cols).some(c => String(c ?? '').trim() !== ''));
+
+// ---------- look ----------
+const CSS = `
+@font-face { font-family: "SW Inter"; src: url(/live/fonts/Inter.ttf) format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "SW Nunito"; src: url(/live/fonts/Nunito.ttf) format("truetype"); font-weight: 200 1000; }
+@font-face { font-family: "SW Oswald"; src: url(/live/fonts/Oswald.ttf) format("truetype"); font-weight: 200 700; }
+@font-face { font-family: "SW Lora"; src: url(/live/fonts/Lora.ttf) format("truetype"); font-weight: 400 700; }
+.sw { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0;
+  --body: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; --display: var(--body); --quote: Georgia, "Times New Roman", serif;
+  font-family: var(--body); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; text-align: left; line-height: 1.25; }
+.sw * { box-sizing: border-box; margin: 0; padding: 0; }
+.sw[data-font=modern] { --body: "SW Inter", "Segoe UI", sans-serif; }
+.sw[data-font=friendly] { --body: "SW Nunito", "Segoe UI", sans-serif; }
+.sw[data-font=bold] { --display: "SW Oswald", "Segoe UI", sans-serif; }
+.sw[data-font=classic] { --display: "SW Lora", Georgia, serif; --quote: "SW Lora", Georgia, serif; }
+.sw[data-look=light] { --bg: #f4f5f8; --panel: #ffffff; --ink: #172033; --muted: #5d6678; --line: #dfe3ea; --hi: var(--accent); --shadow: 0 4px 18px rgba(23,32,51,.07);
+  --s1: var(--accent); --s2: #2f6fde; --s3: #9aa4b6; --good: #18864b; --bad: #c8372d; }
+.sw[data-look=dark] { --bg: #0e1828; --panel: rgba(255,255,255,.06); --ink: #f3f6fa; --muted: #a5b1c4; --line: rgba(255,255,255,.13); --hi: var(--accent); --shadow: none;
+  --s1: var(--accent); --s2: #6aa5ff; --s3: #7f8ca2; --good: #4ade80; --bad: #f87171; }
+.sw[data-look=color] { --bg: var(--accent); --panel: rgba(255,255,255,.14); --ink: #ffffff; --muted: rgba(255,255,255,.82); --line: rgba(255,255,255,.28); --hi: #ffffff; --shadow: none;
+  --s1: #ffffff; --s2: rgba(255,255,255,.62); --s3: rgba(255,255,255,.36); --good: #ffffff; --bad: #ffffff; }
+.sw[data-look=color] { background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--accent) 80%, #fff) 0%, var(--accent) 55%, color-mix(in srgb, var(--accent) 82%, #000) 100%); }
+.sw[data-look=dark] { background: radial-gradient(120% 120% at 0% 0%, #17263d 0%, #0e1828 60%); }
+.sw .pad { position: absolute; inset: 0; padding: 78px 96px 70px; display: flex; flex-direction: column; }
+.sw .head { display: flex; align-items: flex-start; gap: 40px; margin-bottom: 44px; flex: none; }
+.sw .head .tt { flex: 1; min-width: 0; }
+.sw .lbl { font-size: 27px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--hi); margin-bottom: 12px; }
+.sw h1 { font-family: var(--display); font-size: 68px; font-weight: 700; line-height: 1.08; letter-spacing: -.01em; }
+.sw .logo { height: 76px; max-width: 300px; object-fit: contain; flex: none; }
+.sw[data-look=color] .logo, .sw[data-look=dark] .logo { filter: brightness(0) invert(1); }
+.sw[data-look=light][data-logo=light] .logo { filter: brightness(0); opacity: .82; }
+.sw .legend { display: flex; gap: 34px; font-size: 28px; color: var(--muted); align-self: flex-end; flex: none; padding-bottom: 6px; }
+.sw .legend i { display: inline-block; width: 22px; height: 22px; border-radius: 6px; margin-right: 12px; vertical-align: -3px; }
+.sw .body { flex: 1; min-height: 0; position: relative; }
+.sw .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 40px; text-align: center; }
+/* title */
+.sw .titleslide { justify-content: center; align-items: center; text-align: center; }
+.sw .titleslide .lbl { font-size: 34px; margin-bottom: 26px; }
+.sw .titleslide h1 { font-size: 132px; max-width: 1650px; }
+.sw .titleslide .sub { font-size: 50px; color: var(--muted); margin-top: 34px; max-width: 1500px; white-space: pre-line; }
+.sw .titleslide .logo { position: absolute; top: 78px; right: 96px; }
+.sw .titleslide .rule { width: 120px; height: 8px; border-radius: 4px; background: var(--hi); margin: 44px auto 0; }
+/* message */
+.sw .lines { position: absolute; inset: 0; font-size: 72px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+.sw .lines.top { justify-content: flex-start; }
+.sw .lines p { margin: 0 0 .5em; line-height: 1.25; white-space: pre-wrap; }
+.sw .lines p.b { padding-left: 1.15em; position: relative; }
+.sw .lines p.b::before { content: ""; position: absolute; left: .15em; top: .42em; width: .38em; height: .38em; border-radius: 50%; background: var(--hi); }
+.sw .lines p.gap { margin: 0 0 .35em; }
+.sw .lines.center { text-align: center; align-items: center; }
+/* quote */
+.sw .quote { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 80px; }
+.sw .quote .mark { font-family: var(--quote); font-size: 300px; line-height: .6; height: 150px; color: var(--hi); }
+.sw .quote .q { font-family: var(--quote); font-size: 76px; line-height: 1.25; max-height: 640px; overflow: hidden; white-space: pre-wrap; }
+.sw .quote .who { font-size: 40px; color: var(--muted); margin-top: 44px; }
+/* big numbers */
+.sw .tiles { position: absolute; inset: 0; display: grid; gap: 36px; }
+.sw .tile { background: var(--panel); border-radius: 28px; box-shadow: var(--shadow); padding: 44px 48px; display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden; }
+.sw .tile .tl { font-size: 36px; color: var(--muted); font-weight: 600; }
+.sw .tile .tv { font-family: var(--display); font-weight: 700; line-height: 1.05; color: var(--hi); margin: 18px 0 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw .tile .tn { font-size: 32px; color: var(--muted); }
+.sw .tile .tn.up { color: var(--good); font-weight: 600; } .sw .tile .tn.down { color: var(--bad); font-weight: 600; }
+/* charts */
+.sw .chart { position: absolute; inset: 0; }
+.sw .axis { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--line); }
+.sw .axis span { position: absolute; right: calc(100% + 18px); top: -18px; font-size: 26px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw .axis.zero { border-top-color: var(--muted); }
+.sw .goal { position: absolute; left: 0; right: 0; border-top: 4px dashed var(--ink); opacity: .75; z-index: 2; }
+.sw .goal span { position: absolute; left: calc(100% + 14px); top: -30px; font-size: 26px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.sw .goal.v { top: 0; bottom: 0; left: auto; right: auto; border-top: 0; border-left: 4px dashed var(--ink); }
+.sw .goal.v span { bottom: auto; top: -46px; right: auto; left: -40px; white-space: nowrap; }
+.sw .cols { position: absolute; display: flex; }
+.sw .grp { flex: 1; display: flex; justify-content: center; align-items: flex-end; gap: 8px; position: relative; min-width: 0; }
+.sw .bar { position: absolute; border-radius: 10px 10px 0 0; }
+.sw .bar.neg { border-radius: 0 0 10px 10px; }
+.sw .bv { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw .names { position: absolute; display: flex; }
+.sw .names div { flex: 1; text-align: center; font-size: 28px; line-height: 1.15; padding: 0 6px; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.sw .hbars { position: absolute; inset: 0; display: grid; column-gap: 70px; }
+.sw .hrow { display: grid; grid-template-columns: var(--nw) 1fr; align-items: center; column-gap: 22px; min-height: 0; }
+.sw .hrow .hn { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw .hrow .ht { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.sw .hrow .hb { position: relative; display: flex; align-items: center; min-height: 0; }
+.sw .hrow .hb i { display: block; height: 100%; border-radius: 0 8px 8px 0; flex: none; }
+.sw .hrow .hb b { margin-left: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* top & bottom */
+.sw .tb { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+.sw .tbc { background: var(--panel); border-radius: 28px; box-shadow: var(--shadow); padding: 38px 44px; display: flex; flex-direction: column; min-height: 0; }
+.sw .tbc h2 { font-size: 40px; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 16px; }
+.sw .tbc h2 i { font-style: normal; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font-size: 30px; color: #fff; }
+.sw .tbc.up h2 i { background: var(--good); } .sw .tbc.down h2 i { background: var(--bad); }
+.sw[data-look=color] .tbc h2 i { background: rgba(255,255,255,.22); }
+.sw .tbr { flex: 1; display: grid; grid-template-columns: 70px 1fr auto; align-items: center; column-gap: 20px; border-top: 2px solid var(--line); min-height: 0; }
+.sw .tbr:first-of-type { border-top: 0; }
+.sw .tbr .rk { font-size: 30px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sw .tbr .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw .tbr .vl { font-family: var(--display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sw .tbc.up .vl { color: var(--good); } .sw .tbc.down .vl { color: var(--bad); }
+/* table */
+.sw table.t { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; }
+.sw table.t th { text-align: left; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; border-bottom: 3px solid var(--line); }
+.sw table.t td { border-top: 2px solid var(--line); }
+.sw table.t tr:first-child td { border-top: 0; }
+.sw table.t th, .sw table.t td { padding: .45em .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 900px; }
+.sw table.t .n { text-align: right; font-variant-numeric: tabular-nums; }
+.sw table.t td:first-child { font-weight: 600; }
+/* picture */
+.sw .pic { position: absolute; inset: 0; }
+.sw .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sw .pic.contain { inset: 70px 96px 70px; }
+.sw .pic.contain img { object-fit: contain; }
+.sw .pic.withhead { top: 0; }
+.sw .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 120px 96px 64px; font-size: 54px; font-weight: 600; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.72)); white-space: pre-wrap; }
+.sw .cap.plain { position: static; background: none; color: var(--ink); padding: 26px 0 0; text-align: center; font-size: 46px; flex: none; }
+.sw .picwrap { flex: 1; min-height: 0; position: relative; }
+.sw .picwrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sw .nopic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 44px; color: var(--muted); border: 6px dashed var(--line); border-radius: 30px; }
+/* live card */
+.sw iframe.live { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; background: #0b1a33; }
+.sw .liveph { position: absolute; inset: 0; display: grid; place-items: center; background: #0e1828; color: #a5b1c4; font-size: 46px; text-align: center; }
+`;
+
+function ensureCss() {
+  if (document.getElementById('sw-css')) return;
+  const st = document.createElement('style'); st.id = 'sw-css'; st.textContent = CSS; document.head.appendChild(st);
+}
+
+// ---------- templates ----------
+// fields drive the editor's form; grid columns: { name, num } (num: right-aligned numbers).
+const FMT = { k: 'format', t: 'select', label: 'Numbers are', opts: [['auto', 'As typed'], ['number', 'Plain numbers'], ['money', 'Dollars ($)'], ['percent', 'Percent (%)']] };
+const T = {
+  title: {
+    name: 'Title', desc: 'A big title, for the start of a slideshow or a new section',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. June 2027' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. Monthly numbers' },
+      { k: 'sub', t: 'area', label: 'Under the title', rows: 2, ph: 'e.g. Leadership meeting' }],
+    sample: () => ({ label: 'June 2027', title: 'Monthly numbers', sub: 'Leadership meeting' }),
+  },
+  message: {
+    name: 'Message', desc: 'A heading and a few lines: news, reminders, an event, holiday hours',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Friday, Jan 1' }, { k: 'title', t: 'text', label: 'Heading', ph: 'e.g. New Year\'s Day' },
+      { k: 'text', t: 'area', label: 'Lines (one per line)', rows: 6, ph: 'Regular store hours\nOnline orders open at 10 AM' },
+      { k: 'bullets', t: 'select', label: 'Lines look like', opts: [['dots', '• Dots'], ['plain', 'Plain'], ['center', 'Plain, centered']] }],
+    sample: () => ({ label: 'Friday, Jan 1', title: 'New Year\'s Day', text: 'Regular store hours\nOnline orders open at 10 AM\nThank you for a great year!', bullets: 'dots' }),
+  },
+  quote: {
+    name: 'Quote', desc: 'A saying or a word from someone, in big type',
+    fields: [{ k: 'text', t: 'area', label: 'Quote', rows: 4, ph: 'Whether you think you can, or you think you can\'t, you\'re right.' }, { k: 'who', t: 'text', label: 'Who said it', ph: 'Henry Ford' }],
+    sample: () => ({ text: 'Whether you think you can, or you think you can\'t, you\'re right.', who: 'Henry Ford' }),
+  },
+  numbers: {
+    name: 'Big numbers', desc: 'Up to 6 numbers in tiles, each with a short note',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Week 24' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. This week at a glance' },
+      { k: 'rows', t: 'grid', fixed: ['What', 'Number', 'Note (start with + or - to color it)'], max: 6, num: [1] }],
+    sample: () => ({ label: 'Week 24', title: 'This week at a glance', rows: [['Sales', '$1,284,310', '+4.2% vs last year'], ['Orders', '61,452', '+1.8%'], ['Labor', '21.4%', '-0.6 pts']] }),
+  },
+  bars: {
+    name: 'Bar chart', desc: 'Compare stores, markets or people. Up to 3 numbers each',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Period 12' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. Labor % by market' },
+      { k: 'rows', t: 'grid', first: 'Name', series: 3, max: 80, num: [1, 2, 3] },
+      FMT, { k: 'sort', t: 'select', label: 'Order', opts: [['', 'As entered'], ['desc', 'Highest first'], ['asc', 'Lowest first']] },
+      { k: 'goal', t: 'text', label: 'Goal line (optional)', ph: 'e.g. 22%' }, { k: 'goalLabel', t: 'text', label: 'Goal line name', ph: 'Goal' }],
+    sample: () => ({ label: 'Period 12', title: 'Labor % by market', cols: ['Name', 'Reported', 'Actual'], format: 'auto',
+      rows: [['North', '21.9%', '22.6%'], ['South', '20.6%', '21.4%'], ['East', '21.4%', '21.9%'], ['West', '23.1%', '22.4%'], ['Metro', '22.2%', '23.4%']], goal: '22%', goalLabel: 'Goal' }),
+  },
+  topbottom: {
+    name: 'Top & bottom', desc: 'Paste every store; it shows the best and the worst',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Week 24' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. Sales vs last year' },
+      { k: 'rows', t: 'grid', fixed: ['Name', 'Number'], headEdit: [1], max: 200, num: [1] },
+      FMT, { k: 'count', t: 'select', label: 'How many of each', opts: [['3', '3'], ['5', '5'], ['8', '8'], ['10', '10']] },
+      { k: 'better', t: 'select', label: 'Best is', opts: [['high', 'The highest number'], ['low', 'The lowest number']] }],
+    sample: () => ({ label: 'Week 24', title: 'Sales vs last year', count: '5', better: 'high', cols: ['Name', 'Change'],
+      rows: [['Store 101', '+12.4%'], ['Store 114', '+9.8%'], ['Store 122', '+8.1%'], ['Store 131', '+6.6%'], ['Store 108', '+5.9%'], ['Store 119', '+1.2%'],
+        ['Store 103', '-2.1%'], ['Store 127', '-3.3%'], ['Store 110', '-4.0%'], ['Store 125', '-5.7%'], ['Store 116', '-8.2%']] }),
+  },
+  line: {
+    name: 'Line chart', desc: 'Weeks or months across, up to 3 lines (like this year vs last year)',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above', ph: 'e.g. Weekly sales' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. 2027 vs 2026 vs 2025' },
+      { k: 'rows', t: 'grid', first: 'Week', series: 3, max: 120, num: [1, 2, 3] }, FMT],
+    sample: () => ({ label: 'Weekly sales', title: 'This year vs last two', cols: ['Week', '2027', '2026', '2025'], format: 'money',
+      rows: Array.from({ length: 24 }, (_, i) => [`Wk ${i + 1}`, i < 18 ? String(Math.round(1180 + 90 * Math.sin(i / 3) + i * 11)) : '', String(Math.round(1120 + 80 * Math.sin(i / 3 + .4) + i * 8)), String(Math.round(1060 + 70 * Math.sin(i / 3 + .9) + i * 6))]) }),
+  },
+  table: {
+    name: 'Table', desc: 'Rows and columns, pasted from Excel',
+    fields: [{ k: 'label', t: 'text', label: 'Small line above' }, { k: 'title', t: 'text', label: 'Title', ph: 'e.g. Store contests' },
+      { k: 'rows', t: 'grid', table: 8, max: 30 }],
+    sample: () => ({ title: 'Store contests', cols: ['Store', 'Manager', 'Sales', 'vs LY'], rows: [['Store 101', 'A. Smith', '$41,220', '+6.1%'], ['Store 114', 'B. Jones', '$39,870', '+4.4%'], ['Store 122', 'C. Lee', '$38,105', '+3.9%']] }),
+  },
+  picture: {
+    name: 'Picture', desc: 'A photo or flyer, filling the screen or with a caption',
+    fields: [{ k: 'url', t: 'picture', label: 'Picture' }, { k: 'title', t: 'text', label: 'Heading (optional)' }, { k: 'caption', t: 'text', label: 'Caption (optional)' },
+      { k: 'fit', t: 'select', label: 'Fit', opts: [['cover', 'Fill the whole screen'], ['contain', 'Show the whole picture']] }],
+    sample: () => ({ fit: 'contain' }),
+  },
+  live: {
+    name: 'Live info card', desc: 'Weather, radar, news, scores… kept up to date on the screens',
+    fields: [{ k: 'card', t: 'card', label: 'Card' }],
+    sample: () => ({ card: 'weather' }),
+  },
+};
+
+// ---------- drawing ----------
+let SIZE = { w: 1728, h: 800 };   // room under the heading; measured before the charts are drawn
+function head(s, L, extra = '') {
+  const logo = L.logo ? `<img class="logo" src="/live/logo" alt="" onerror="this.remove()">` : '';
+  if (!s.label && !s.title && !logo && !extra) return '';
+  return `<div class="head"><div class="tt">${s.label ? `<div class="lbl">${esc(s.label)}</div>` : ''}${s.title ? `<h1>${esc(s.title)}</h1>` : ''}</div>${extra}${logo}</div>`;
+}
+const seriesCols = s => Math.max(1, Math.min(3, (s.cols?.length || 2) - 1));
+const legend = (s, n) => n > 1 ? `<div class="legend">${Array.from({ length: n }, (_, i) => `<span><i style="background:var(--s${i + 1})"></i>${esc(s.cols?.[i + 1] || `Number ${i + 1}`)}</span>`).join('')}</div>` : '';
+
+const titleSize = t => { const n = String(t || '').length; return n <= 16 ? 150 : n <= 24 ? 124 : n <= 36 ? 100 : n <= 60 ? 80 : 64; };
+const draw = {
+  title(s, L) {
+    const logo = L.logo ? `<img class="logo" src="/live/logo" alt="" onerror="this.remove()">` : '';
+    return `<div class="pad titleslide">${logo}${s.label ? `<div class="lbl">${esc(s.label)}</div>` : ''}<h1 style="font-size:${titleSize(s.title)}px">${esc(s.title || ' ')}</h1>
+      <div class="rule"></div>${s.sub ? `<div class="sub">${esc(s.sub)}</div>` : ''}</div>`;
+  },
+  message(s, L) {
+    const lines = String(s.text || '').split('\n');
+    const style = s.bullets || 'dots';
+    const ps = lines.map(l => l.trim() === '' ? '<p class="gap"></p>'
+      : `<p class="${style === 'dots' ? 'b' : ''}">${esc(l.replace(/^\s*[-•*]\s+/, ''))}</p>`).join('');
+    return `<div class="pad">${head(s, L)}<div class="body"><div class="lines fit ${style === 'center' ? 'center' : ''} ${s.title ? 'top' : ''}" data-min="26">${ps}</div></div></div>`;
+  },
+  quote(s, L) {
+    return `<div class="pad">${L.logo ? head({}, L) : ''}<div class="body"><div class="quote"><div class="mark">“</div>
+      <div class="q fit" data-min="34">${esc(s.text || '')}</div>${s.who ? `<div class="who">— ${esc(s.who)}</div>` : ''}</div></div></div>`;
+  },
+  numbers(s, L) {
+    const rows = rowsWith(s.rows, 3).slice(0, 6);
+    const n = rows.length;
+    const cols = n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3;
+    const size = n <= 1 ? 190 : n <= 3 ? 130 : 110;
+    const tiles = rows.map(r => {
+      const note = String(r[2] ?? '').trim();
+      const cls = /^[+▲↑]/.test(note) ? 'up' : /^[-−–▼↓]/.test(note) ? 'down' : '';
+      return `<div class="tile"><div class="tl">${esc(r[0])}</div><div class="tv fitw" style="font-size:${size}px">${esc(r[1])}</div>${note ? `<div class="tn ${cls}">${esc(note)}</div>` : ''}</div>`;
+    }).join('');
+    return `<div class="pad">${head(s, L)}<div class="body">${n ? `<div class="tiles" style="grid-template-columns:repeat(${cols},1fr);grid-auto-rows:${n <= 3 ? 'minmax(0,560px)' : '1fr'};align-content:center">${tiles}</div>` : '<div class="empty">Type the numbers on the left.</div>'}</div></div>`;
+  },
+  bars(s, L) {
+    const k = seriesCols(s);
+    let rows = rowsWith(s.rows, 1 + k).map(r => ({ name: r[0] ?? '', raw: r.slice(1, 1 + k), v: r.slice(1, 1 + k).map(num) }));
+    if (s.sort === 'desc') rows.sort((a, b) => (b.v[0] ?? -Infinity) - (a.v[0] ?? -Infinity));
+    if (s.sort === 'asc') rows.sort((a, b) => (a.v[0] ?? Infinity) - (b.v[0] ?? Infinity));
+    const st = numberStyle([...rows.flatMap(r => r.raw), s.goal], s.format);
+    const goal = num(s.goal);
+    const vals = rows.flatMap(r => r.v).filter(v => v !== null);
+    const body = !rows.length || !vals.length ? '<div class="empty">Type or paste the names and numbers on the left.</div>'
+      : rows.length * k > 30 || rows.length > 14 ? hbars(rows, k, st, goal, s) : vbars(rows, k, st, goal, s);
+    return `<div class="pad">${head(s, L, legend(s, k))}<div class="body">${body}</div></div>`;
+  },
+  topbottom(s, L) {
+    const n = Number(s.count) || 5;
+    const all = rowsWith(s.rows, 2).map(r => ({ name: r[0] ?? '', raw: r[1], v: num(r[1]) })).filter(r => r.v !== null);
+    const st = numberStyle(all.map(r => r.raw), s.format);
+    const high = (s.better || 'high') === 'high';
+    all.sort((a, b) => high ? b.v - a.v : a.v - b.v);
+    const take = Math.min(n, Math.floor(all.length / 2) || all.length);
+    const top = all.slice(0, take), bottom = all.length > take ? all.slice(-take) : [];
+    const fs = take <= 5 ? 46 : take <= 8 ? 38 : 32;
+    const list = (arr, start) => arr.map((r, i) => `<div class="tbr" style="font-size:${fs}px"><span class="rk">#${start + i}</span><span class="nm">${esc(r.name)}</span><span class="vl">${esc(shown(r.raw, r.v, st, s.format))}</span></div>`).join('');
+    const body = !all.length ? '<div class="empty">Paste every store and its number on the left. The best and worst are picked for you.</div>'
+      : `<div class="tb"><div class="tbc up"><h2><i>▲</i>Top ${take}</h2>${list(top, 1)}</div>
+         ${bottom.length ? `<div class="tbc down"><h2><i>▼</i>Bottom ${take}</h2>${list(bottom, all.length - take + 1)}</div>` : ''}</div>`;
+    return `<div class="pad">${head(s, L)}<div class="body">${body}</div></div>`;
+  },
+  line(s, L) {
+    const k = seriesCols(s);
+    const rows = rowsWith(s.rows, 1 + k);
+    const st = numberStyle(rows.flatMap(r => r.slice(1, 1 + k)), s.format);
+    const series = Array.from({ length: k }, (_, j) => rows.map(r => num(r[1 + j])));
+    const vals = series.flat().filter(v => v !== null);
+    if (!rows.length || !vals.length) return `<div class="pad">${head(s, L)}<div class="body"><div class="empty">Paste the weeks (or months) and numbers on the left.</div></div></div>`;
+    return `<div class="pad">${head(s, L, legend(s, k))}<div class="body">${lineChart(rows, series, st)}</div></div>`;
+  },
+  table(s, L) {
+    const cols = Math.max(1, s.cols?.length || 3);
+    const rows = rowsWith(s.rows, cols).slice(0, 30);
+    const numeric = Array.from({ length: cols }, (_, c) => rows.length > 0 && rows.every(r => String(r[c] ?? '').trim() === '' || num(r[c]) !== null) && rows.some(r => String(r[c] ?? '').trim() !== ''));
+    const fs = rows.length <= 6 ? 44 : rows.length <= 10 ? 36 : rows.length <= 14 ? 30 : rows.length <= 20 ? 24 : 19;
+    const body = !rows.length ? '<div class="empty">Type or paste the table on the left.</div>'
+      : `<table class="t" style="font-size:${fs}px"><thead><tr>${Array.from({ length: cols }, (_, c) => `<th class="${numeric[c] ? 'n' : ''}" style="font-size:${Math.round(fs * .62)}px">${esc(s.cols?.[c] || '')}</th>`).join('')}</tr></thead>
+         <tbody>${rows.map(r => `<tr>${Array.from({ length: cols }, (_, c) => `<td class="${numeric[c] ? 'n' : ''}">${esc(r[c] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    return `<div class="pad">${head(s, L)}<div class="body">${body}</div></div>`;
+  },
+  picture(s, L) {
+    const img = s.url ? `<img src="${esc(s.url)}" alt="">` : '';
+    if ((s.fit || 'cover') === 'cover' && !s.title)
+      return `<div class="pic">${img || '<div class="nopic">Choose a picture on the left.</div>'}</div>${s.caption ? `<div class="cap">${esc(s.caption)}</div>` : ''}`;
+    return `<div class="pad">${head(s, L)}<div class="picwrap">${img || '<div class="nopic">Choose a picture on the left.</div>'}</div>${s.caption ? `<div class="cap plain">${esc(s.caption)}</div>` : ''}</div>`;
+  },
+  live(s) {
+    return s.card ? `<iframe class="live" src="/live/?card=${encodeURIComponent(s.card)}&thumb=1" scrolling="no"></iframe>` : '<div class="liveph">Pick a Live info card on the left.</div>';
+  },
+};
+
+// Up-and-down bars (up to 14 names).
+function vbars(rows, k, st, goal, s) {
+  const left = 120, top = 40, right = goal !== null ? 190 : 0, W = SIZE.w - left - right, H = SIZE.h - top - 96;   // room for the names under the bars
+  const vals = rows.flatMap(r => r.v).filter(v => v !== null).concat(goal !== null ? [goal] : []);
+  const sc = scale(Math.min(0, ...vals), Math.max(0, ...vals));
+  const y = v => H - (v - sc.lo) / (sc.hi - sc.lo) * H;
+  const gap = 10, gw = W / rows.length, bw = Math.min(150, (gw * .8 - gap * (k - 1)) / k);
+  // Value labels as big as fits over their own bar.
+  const longest = Math.max(...rows.flatMap(r => r.v.map((v, j) => shown(r.raw[j], v, st, s.format).length)), 3);
+  const vs = Math.max(14, Math.min(34, (bw + gap - 4) / (longest * .6)));
+  let html = `<div class="chart">`;
+  for (const t of sc.ticks) html += `<div class="axis ${t === 0 ? 'zero' : ''}" style="top:${top + y(t)}px;left:${left}px"><span>${esc(fmt(t, { f: st.f, d: Math.min(st.d, t % 1 ? 2 : 0) }))}</span></div>`;
+  rows.forEach((r, i) => {
+    r.v.forEach((v, j) => {
+      if (v === null) return;
+      const x = left + gw * i + (gw - bw * k - gap * (k - 1)) / 2 + j * (bw + gap);
+      const y0 = y(0), y1 = y(v);
+      const h = Math.abs(y0 - y1), tp = Math.min(y0, y1);
+      html += `<div class="bar ${v < 0 ? 'neg' : ''}" style="left:${x}px;top:${top + tp}px;width:${bw}px;height:${Math.max(2, h)}px;background:var(--s${j + 1})"></div>`;
+      html += `<div class="bv" style="left:${x + bw / 2}px;top:${top + (v < 0 ? y1 + 8 : y1 - vs - 12)}px;font-size:${vs}px">${esc(shown(r.raw[j], v, st, s.format))}</div>`;
+    });
+  });
+  if (goal !== null) html += `<div class="goal" style="top:${top + y(goal)}px;left:${left}px;right:${right - 20}px"><span>${esc(s.goalLabel || 'Goal')}<br>${esc(shown(s.goal, goal, st, s.format))}</span></div>`;
+  html += `<div class="names" style="left:${left}px;width:${W}px;top:${top + H + 18}px">${rows.map(r => `<div>${esc(r.name)}</div>`).join('')}</div></div>`;
+  return html;
+}
+// Side-to-side bars, for long lists (every store). Two columns past 16 names.
+function hbars(rows, k, st, goal, s) {
+  const colsN = rows.length > 16 ? 2 : 1;
+  const per = Math.ceil(rows.length / colsN);
+  const rowH = SIZE.h / per;
+  const fs = Math.max(15, Math.min(34, rowH * (k > 1 ? .4 : .55)));
+  const vals = rows.flatMap(r => r.v).filter(v => v !== null).concat(goal !== null ? [goal] : []);
+  const max = Math.max(...vals.map(Math.abs), 1e-9);
+  const nameW = Math.min(colsN === 2 ? 300 : 420, Math.max(...rows.map(r => String(r.name).length)) * fs * .6 + 10);
+  const valW = fs * 5.2;   // room for the number after the longest bar
+  const parts = [];
+  for (let c = 0; c < colsN; c++) parts.push(rows.slice(c * per, (c + 1) * per));
+  const bh = Math.max(4, (rowH * .7) / k - 4);
+  const col = arr => `<div style="display:grid;grid-template-rows:repeat(${per},1fr);min-height:0;position:relative">${arr.map(r => `<div class="hrow" style="--nw:${nameW}px;font-size:${fs}px">
+      <div class="hn">${esc(r.name)}</div><div class="ht">${r.v.map((v, j) => `<div class="hb" style="height:${bh}px"><i style="width:calc((100% - ${valW}px) * ${v === null ? 0 : Math.abs(v) / max});background:var(--s${j + 1})"></i><b style="font-size:${Math.min(fs, bh + 6)}px">${esc(shown(r.raw[j], v, st, s.format))}</b></div>`).join('')}</div></div>`).join('')}
+      ${goal !== null ? `<div class="goal v" style="left:calc(${nameW + 22}px + (100% - ${nameW + 22}px - ${valW}px) * ${Math.abs(goal) / max})"><span>${esc(s.goalLabel || 'Goal')} ${esc(fmt(goal, st))}</span></div>` : ''}</div>`;
+  return `<div class="hbars" style="grid-template-columns:repeat(${colsN},1fr)">${parts.map(col).join('')}</div>`;
+}
+function lineChart(rows, series, st) {
+  const W = SIZE.w, H = SIZE.h, L = 130, R = 150, Tp = 30, B = 70;
+  const pw = W - L - R, ph = H - Tp - B;
+  const vals = series.flat().filter(v => v !== null);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * .08 || Math.abs(hi) * .1 || 1;
+  const sc = scale(lo >= 0 && lo - pad < 0 ? 0 : lo - pad, hi + pad);
+  const x = i => L + (rows.length === 1 ? pw / 2 : i * pw / (rows.length - 1));
+  const y = v => Tp + ph - (v - sc.lo) / (sc.hi - sc.lo) * ph;
+  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0;overflow:visible">`;
+  for (const t of sc.ticks) svg += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="2"/>
+    <text x="${L - 18}" y="${y(t) + 9}" text-anchor="end" font-size="26" fill="var(--muted)">${esc(fmt(t, { f: st.f, d: Math.min(st.d, t % 1 ? 2 : 0) }))}</text>`;
+  const every = Math.ceil(rows.length / 13);
+  rows.forEach((r, i) => { if (i % every === 0 || i === rows.length - 1 && rows.length - 1 - i < every) svg += `<text x="${x(i)}" y="${H - 22}" text-anchor="middle" font-size="26" fill="var(--muted)">${esc(r[0] ?? '')}</text>`; });
+  // Draw the first (newest) line last, so it's on top.
+  for (let j = series.length - 1; j >= 0; j--) {
+    const pts = series[j];
+    let d = '', pen = false;
+    pts.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
+    const w = j === 0 ? 8 : 5;
+    svg += `<path d="${d}" fill="none" stroke="var(--s${j + 1})" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (rows.length <= 26) pts.forEach((v, i) => { if (v !== null) svg += `<circle cx="${x(i)}" cy="${y(v)}" r="${w + 2}" fill="var(--s${j + 1})"/>`; });
+    // The last number of each line, at its end.
+    let last = -1; pts.forEach((v, i) => { if (v !== null) last = i; });
+    if (last >= 0) svg += `<text x="${x(last) + 18}" y="${y(pts[last]) + 10}" font-size="${j === 0 ? 32 : 26}" font-weight="700" fill="var(--s${j + 1})">${esc(fmt(pts[last], st))}</text>`;
+  }
+  return svg + '</svg>';
+}
+
+// Shrink text that doesn't fit its box.
+function fitText(root) {
+  root.querySelectorAll('.fit').forEach(el => {
+    const min = Number(el.dataset.min) || 20;
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 40 && (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) && size > min; i++) {
+      size = Math.max(min, size * .93); el.style.fontSize = size + 'px';
+    }
+  });
+  root.querySelectorAll('.fitw').forEach(el => {
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 40 && el.scrollWidth > el.clientWidth + 2 && size > 30; i++) { size *= .93; el.style.fontSize = size + 'px'; }
+  });
+}
+
+/**
+ * Draw a slide into el (which becomes a 1920×1080 slide). look: { look, accent, font, logo }.
+ * Returns a promise that resolves once pictures and fonts are in (so a picture can be taken).
+ */
+async function render(el, slide, look) {
+  ensureCss();
+  const L = look || {};
+  el.className = 'sw';
+  el.dataset.look = L.look || 'light';
+  el.dataset.font = L.font || 'standard';
+  el.dataset.logo = L.logoLight ? 'light' : '';
+  el.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(L.accent || '') ? L.accent : '#e8590c');
+  const fn = draw[slide?.kind] || (() => '<div class="empty">Unknown slide</div>');
+  el.innerHTML = fn(slide || {}, L);
+  // Charts are drawn to fit the room under the heading.
+  const body = el.querySelector('.body');
+  if (body && /^(bars|line)$/.test(slide?.kind)) {
+    const size = { w: body.clientWidth, h: body.clientHeight };
+    if (size.w > 200 && size.h > 200 && (size.w !== SIZE.w || size.h !== SIZE.h)) { SIZE = size; el.innerHTML = fn(slide || {}, L); }
+  }
+  const fam = { modern: 'SW Inter', friendly: 'SW Nunito', bold: 'SW Oswald', classic: 'SW Lora' }[L.font];
+  if (fam) await Promise.all(['400', '700'].map(w => document.fonts.load(`${w} 40px "${fam}"`))).catch(() => {});
+  await document.fonts.ready;
+  fitText(el);
+  const waits = [...el.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; }));
+  const frames = [...el.querySelectorAll('iframe')].map(f => new Promise(r => { f.addEventListener('load', () => setTimeout(r, 2500)); }));
+  await Promise.race([Promise.all([...waits, ...frames]), new Promise(r => setTimeout(r, frames.length ? 7000 : 4000))]);
+  fitText(el);
+}
+
+window.SW = { TEMPLATES: T, render, num, esc };
+})();

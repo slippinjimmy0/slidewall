@@ -39,6 +39,8 @@ public sealed class DisplayManager
     public DateTime LastHeartbeatUtc { get; private set; } = DateTime.UtcNow;
     public IReadOnlyList<MonitorInfo> Monitors => _monitors;
     public LiveRenderer? Live => _live;
+    /// <summary>Draws the slides of slideshows built on the control page.</summary>
+    public MadeRenderer Made { get; }
 
     public DisplayManager(Store store, bool testMode, int port, LiveData liveData)
     {
@@ -46,6 +48,7 @@ public sealed class DisplayManager
         _store = store;
         _testMode = testMode;
         _port = port;
+        Made = new MadeRenderer(store, port, () => _live);
     }
 
     public void Start()
@@ -184,9 +187,10 @@ public sealed class DisplayManager
         {
             bool liveWanted = state.Assignments.Values.Any(v => v == LiveSettings.ScreenId)
                               || (state.Live.AlertTakeover && _liveData.HasTakeoverAlert);
-            _live?.Tick(state, liveWanted);
+            _live?.Tick(state, liveWanted, LiveCardsOnSlides(state));
         }
         catch (Exception ex) { Log.Error("Live info tick failed", ex); }
+        try { Made.Tick(); } catch (Exception ex) { Log.Error("Slide renderer tick failed", ex); }
 
         Refresh(state);
         try { MaybePeek(state); } catch (Exception ex) { Log.Error("Peek failed", ex); }
@@ -298,10 +302,24 @@ public sealed class DisplayManager
                 w.SetTickerFont(Fonts.Ticker(live.Font, _store.DataDir));
                 w.SetTicker(ticker != "" && (live.TickerEverywhere || isLive) ? ticker : null);
 
+                // A slide of a built slideshow can be a Live info card, shown live (its saved picture is only a stand-in).
+                string? slideLive = null;
+                bool slideIsRadar = false;
+                if (hasSlides && deck!.LiveSlides is { Count: > 0 } map && map.TryGetValue(Playback.SlideIndex(deck, now) + 1, out var slideCard) && _live != null)
+                {
+                    slideLive = _live.PathFor(slideCard);
+                    if (_live.FramesFor(slideCard) is { Count: > 1 } fr)
+                    {
+                        long into = new DateTimeOffset(now, TimeSpan.Zero).ToUnixTimeSeconds() % Math.Max(1, deck.Seconds);
+                        slideLive = fr[(int)Math.Min(into % (fr.Count + 2), fr.Count - 1)];
+                        slideIsRadar = true;
+                    }
+                }
+
                 // What this screen should draw: a warning, a Live info card, or a slide.
                 string? path = alertPath
                     ?? (isLive ? livePath ?? (w.CurrentPath != null && w.CurrentPath.StartsWith(Path.Combine(_store.DataDir, "live")) ? w.CurrentPath : null)
-                    : hasSlides ? _store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1) : null);
+                    : slideLive ?? (hasSlides ? _store.SlidePath(deck!.Id, deck.Version, Playback.SlideIndex(deck, now) + 1) : null));
 
                 w.SetSlideRoom(path != null && !path.StartsWith(Path.Combine(_store.DataDir, "live")));
 
@@ -318,7 +336,7 @@ public sealed class DisplayManager
                     continue;
                 }
                 // Radar frames blend quickly so the rain looks like it's moving.
-                bool quick = liveIsRadar && path == livePath && alertPath == null && w.CurrentPath?.Contains($"{Path.DirectorySeparatorChar}radar-") == true;
+                bool quick = (liveIsRadar && path == livePath || slideIsRadar && path == slideLive) && alertPath == null && w.CurrentPath?.Contains($"{Path.DirectorySeparatorChar}radar-") == true;
                 if (w.ShowSlide(path, quick ? 450 : 900)) w.SetVisible(true);
             }
             catch (Exception ex)
@@ -326,6 +344,23 @@ public sealed class DisplayManager
                 Log.Error($"Monitor {w.Monitor.Number}: refresh failed", ex);
             }
         }
+    }
+
+    /// <summary>Live info cards on the current and next slides of built slideshows on screen, so they're drawn fresh in time.</summary>
+    List<string> LiveCardsOnSlides(AppState state)
+    {
+        var cards = new List<string>();
+        if (state.IsPaused(DateTime.UtcNow)) return cards;
+        var now = DateTime.UtcNow;
+        foreach (var id in state.Assignments.Values.Distinct())
+        {
+            var deck = state.Decks.FirstOrDefault(d => d.Id == id);
+            if (deck?.LiveSlides is not { Count: > 0 } map || deck.SlideCount == 0) continue;
+            int i = Playback.SlideIndex(deck, now);
+            foreach (int n in new[] { i + 1, (i + 1) % deck.SlideCount + 1 })
+                if (map.TryGetValue(n, out var card) && !cards.Contains(card)) cards.Add(card);
+        }
+        return cards;
     }
 
     void RebuildWindows()

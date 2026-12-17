@@ -19,6 +19,23 @@ Plays PowerPoint slideshows full-screen on the conference room monitors (a diffe
 |---|---|
 | ![Asking where a new slideshow should show](docs/screenshots/upload-ask.png) | ![The Show on menu in the slideshow library](docs/screenshots/library.png) |
 
+## Slideshows built on the web page (test versions)
+
+Test versions (`1.1.0-beta.4` and later) can also build slideshows without PowerPoint. The control page has a menu on the left: **Screens**, **Slideshows**, **Live info**, **PowerPoint files**, **Settings**, **Help** and **Activity log**.
+
+- **Slideshows → New slideshow** opens the editor. **+ Add slide** offers ready-made slides:
+  - **Title**, **Message** (a heading and a few lines), **Quote**
+  - **Big numbers**: up to 6 tiles with a note; a note starting with + or - is colored
+  - **Bar chart**: up to 3 numbers per name, an optional goal line. Up to 14 names it draws upright bars; longer lists (every store) get side-to-side bars, in two columns past 16
+  - **Top & bottom**: paste every store and it shows the best and worst 3, 5, 8 or 10
+  - **Line chart**: up to 3 lines (this year vs the last two), weeks or months across
+  - **Table**, **Picture** (filling the screen or whole, with an optional caption)
+  - **Live info card**: any card (weather, radar, scores…), kept up to date on the screens. A slideshow made only of Live info cards is how one screen can show weather while another shows news.
+- The numbers go in a small grid. Copying cells in Excel and pasting into the grid fills it in; a first row of column names (words above numbers) becomes the names on the chart. Numbers show the way they were typed ("+4.2%", "$1,284") unless a format is picked.
+- Slides can be dragged into a different order in the strip on the left, duplicated, or skipped (kept but left off the screens). **Clear the numbers** empties the numbers but keeps the names, and **Make a copy** (on the Slideshows page) starts next week's or next month's from this one.
+- Each slideshow has a look (light, dark or bold color), a color, a font set and the company logo (the one uploaded under Live info).
+- Changes save on their own; the screens show them a few seconds later. SlideWall draws each slide to a picture in a hidden browser window, so the screens play them like any other slideshow, and a regular version (after switching back) still shows the last drawn pictures.
+
 ## Live info screen
 
 Any screen can show **Live info** instead of a slideshow (pick it in the screen's dropdown). It takes turns through cards, like slides, and skips any card with nothing to show:
@@ -115,7 +132,7 @@ To **remove** it, run `C:\SlideWall\uninstall.ps1` as administrator (add `-Remov
 ```
 C:\SlideWall\SlideWall.exe      the program (self-contained, no .NET install needed)
 C:\SlideWall\data\state.json    settings, assignments, password hash
-C:\SlideWall\data\decks\<id>\   uploaded file + converted slide images
+C:\SlideWall\data\decks\<id>\   uploaded file + converted slide images (built slideshows: drawn slides, and pictures under pics\)
 C:\SlideWall\data\live\         the current Live info card pictures
 C:\SlideWall\data\logs\         daily logs, kept 14 days (also under "Activity log" on the web page)
 C:\SlideWall\data\running.txt    present while SlideWall runs; left behind means the last run didn't end cleanly

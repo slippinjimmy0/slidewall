@@ -72,7 +72,7 @@ public static class WebServer
             }
             // The Live info card pages are drawn by SlideWall's own hidden browser on this PC; from
             // anywhere else they need the same sign-in as the control page.
-            if (path.StartsWith("/live/") && !System.Net.IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress ?? System.Net.IPAddress.None)
+            if ((path.StartsWith("/live/") || path.StartsWith("/made/")) && !System.Net.IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress ?? System.Net.IPAddress.None)
                 && !store.CheckAuthCookie(ctx.Request.Cookies[CookieName]))
             {
                 ctx.Response.StatusCode = 401;
@@ -238,7 +238,8 @@ public static class WebServer
                     status = d.Status,
                     error = d.Error,
                     version = d.Version,
-                    thumb = d.Version > 0 ? $"/api/decks/{d.Id}/thumbs/1?v={d.Version}" : null,
+                    thumb = d.Version > 0 && d.SlideCount > 0 ? $"/api/decks/{d.Id}/thumbs/1?v={d.Version}" : null,
+                    made = d.Made != null,
                     showingOn = s.Assignments.Where(a => a.Value == d.Id).Select(a => a.Key).OrderBy(k => k),
                 }),
             };
@@ -400,6 +401,110 @@ public static class WebServer
             return File.Exists(path)
                 ? Results.File(path, "application/octet-stream", d.OriginalFileName)
                 : Results.NotFound();
+        });
+
+        // ---------- slideshows built here ----------
+
+        app.MapGet("/made/", () => Results.Content(DevFile("made.html") ?? Resource("made.html"), "text/html; charset=utf-8"));
+        app.MapGet("/made/slides.js", () => Results.Content(DevFile("slides.js") ?? Resource("slides.js"), "text/javascript; charset=utf-8"));
+        app.MapGet("/made/pic/{id}/{file}", (string id, string file, HttpContext ctx) =>
+        {
+            if (!SafeName.IsMatch(id) || !SafeName.IsMatch(file)) return Results.NotFound();
+            var path = Path.Combine(store.DeckDir(id), "pics", file);
+            if (!File.Exists(path)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "private, max-age=86400";   // a new upload gets a new name
+            return Results.File(path, PictureType(path));
+        });
+
+        app.MapPost("/api/made", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            var name = Str(body, "name").Trim();
+            if (name == "") name = "New slideshow";
+            var id = Guid.NewGuid().ToString("N")[..12];
+            Directory.CreateDirectory(store.DeckDir(id));
+            store.Update(s => s.Decks.Add(new Deck
+            {
+                Id = id, Name = name[..Math.Min(80, name.Length)], UploadedUtc = DateTime.UtcNow, Status = "ready", Made = new MadeShow(),
+            }));
+            Log.Info($"New slideshow \"{name}\"");
+            return Results.Ok(new { id });
+        });
+
+        app.MapGet("/api/made/{id}", (string id) =>
+        {
+            var d = store.Snapshot().Decks.FirstOrDefault(x => x.Id == id && x.Made != null);
+            return d == null ? Results.NotFound()
+                : Results.Ok(new { id = d.Id, name = d.Name, seconds = d.Seconds, made = d.Made, version = d.Version, slideCount = d.SlideCount, status = d.Status, logoLight = store.Snapshot().Live.LogoBrightness > .75 });
+        });
+
+        // Save the whole slideshow (the editor sends it all a moment after each change), then draw it again.
+        app.MapPut("/api/made/{id}", async (string id, HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            MadeShow? made = null;
+            if (body.TryGetProperty("made", out var m))
+            {
+                try { made = m.Deserialize<MadeShow>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+                catch { return Error("That slideshow couldn't be read."); }
+                if (made == null) return Error("That slideshow couldn't be read.");
+                if (made.Slides.Count > 300) return Error("A slideshow can have up to 300 slides.");
+                if (!System.Text.RegularExpressions.Regex.IsMatch(made.Accent ?? "", "^#[0-9a-fA-F]{6}$")) made.Accent = "#e8590c";
+                if (made.Look is not ("light" or "dark" or "color")) made.Look = "light";
+            }
+            bool found = false;
+            store.Update(s =>
+            {
+                var d = s.Decks.FirstOrDefault(x => x.Id == id && x.Made != null);
+                if (d == null) return;
+                found = true;
+                if (body.TryGetProperty("name", out var n) && n.GetString() is { } name && name.Trim() != "") d.Name = name.Trim()[..Math.Min(80, name.Trim().Length)];
+                if (body.TryGetProperty("seconds", out var sec) && sec.TryGetInt32(out var seconds)) d.Seconds = Math.Clamp(seconds, 2, 3600);
+                if (made != null) { made.Extra = d.Made!.Extra; d.Made = made; d.Status = "rendering"; }
+            });
+            if (!found) return Results.NotFound();
+            if (made != null) displays.Made.Enqueue(id);
+            return Results.Ok(new { ok = true });
+        });
+
+        app.MapPost("/api/made/{id}/copy", async (string id, HttpContext ctx) =>
+        {
+            var body = await ReadJson(ctx);
+            var src = store.Snapshot().Decks.FirstOrDefault(x => x.Id == id && x.Made != null);
+            if (src == null) return Results.NotFound();
+            var newId = Guid.NewGuid().ToString("N")[..12];
+            Directory.CreateDirectory(Path.Combine(store.DeckDir(newId), "pics"));
+            var pics = Path.Combine(store.DeckDir(id), "pics");
+            if (Directory.Exists(pics))
+                foreach (var f in Directory.GetFiles(pics)) File.Copy(f, Path.Combine(store.DeckDir(newId), "pics", Path.GetFileName(f)));
+            var name = Str(body, "name").Trim();
+            if (name == "") name = "Copy of " + src.Name;
+            // Pictures are addressed by slideshow, so point the copied slides at the copied pictures.
+            var made = JsonSerializer.Deserialize<MadeShow>(JsonSerializer.Serialize(src.Made).Replace($"/made/pic/{id}/", $"/made/pic/{newId}/"))!;
+            store.Update(s => s.Decks.Add(new Deck
+            {
+                Id = newId, Name = name[..Math.Min(80, name.Length)], UploadedUtc = DateTime.UtcNow, Seconds = src.Seconds, Status = "rendering", Made = made,
+            }));
+            displays.Made.Enqueue(newId);
+            Log.Info($"Copied slideshow \"{src.Name}\" to \"{name}\"");
+            return Results.Ok(new { id = newId });
+        });
+
+        app.MapPost("/api/made/{id}/pictures", async (string id, HttpContext ctx) =>
+        {
+            if (store.Snapshot().Decks.All(d => d.Id != id || d.Made == null)) return Results.NotFound();
+            var form = await ctx.Request.ReadFormAsync();
+            var file = form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0) return Error("Choose a picture.");
+            if (file.Length > 20 * 1024 * 1024) return Error("That picture is too big (20 MB at most).");
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (ext is not (".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp")) return Error("Use a PNG, JPG, GIF or WebP picture.");
+            var dir = Path.Combine(store.DeckDir(id), "pics");
+            Directory.CreateDirectory(dir);
+            var name = Guid.NewGuid().ToString("N")[..12] + ext;
+            await using (var fs = File.Create(Path.Combine(dir, name)))
+                await file.CopyToAsync(fs);
+            return Results.Ok(new { url = $"/made/pic/{id}/{name}" });
         });
 
         // ---------- monitors ----------
@@ -1000,6 +1105,12 @@ public static class WebServer
         });
 
     /// <summary>For working on the pages: set SLIDEWALL_WEB_DIR to the src\web folder to serve them from disk.</summary>
+    static readonly System.Text.RegularExpressions.Regex SafeName = new("^[A-Za-z0-9_-]+(\\.[a-z]{3,4})?$");
+    static string PictureType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png", ".gif" => "image/gif", ".bmp" => "image/bmp", ".webp" => "image/webp", _ => "image/jpeg",
+    };
+
     static string? DevFile(string name)
     {
         var dir = Environment.GetEnvironmentVariable("SLIDEWALL_WEB_DIR");

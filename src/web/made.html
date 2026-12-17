@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slide</title>
+<style>html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #fff; }</style>
+<script src="/made/slides.js"></script>
+</head>
+<body>
+<div id="slide"></div>
+<script>
+// SlideWall's hidden renderer calls renderSlide for each slide of a built slideshow and takes a picture
+// once slideDone is true.
+window.renderSlide = async (slide, look) => {
+  window.slideDone = false;
+  try { await SW.render(document.getElementById('slide'), slide, look); } catch (e) { console.error(e); }
+  requestAnimationFrame(() => requestAnimationFrame(() => { window.slideDone = true; }));
+};
+</script>
+</body>
+</html>

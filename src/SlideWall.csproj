@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SlideWall</AssemblyName>
     <RootNamespace>SlideWall</RootNamespace>
-    <Version>1.1.0-beta.3</Version>
+    <Version>1.1.0-beta.4</Version>
     <Product>SlideWall</Product>
     <Company>Prime 19 Technologies</Company>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -23,6 +23,8 @@
     <EmbeddedResource Include="web\index.html" LogicalName="index.html" />
     <EmbeddedResource Include="web\live.html" LogicalName="live.html" />
     <EmbeddedResource Include="web\peek.html" LogicalName="peek.html" />
+    <EmbeddedResource Include="web\made.html" LogicalName="made.html" />
+    <EmbeddedResource Include="web\slides.js" LogicalName="slides.js" />
     <EmbeddedResource Include="web\icons\**\*" LogicalName="icons/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="web\fonts\*" LogicalName="fonts/%(Filename)%(Extension)" />
   </ItemGroup>

@@ -200,7 +200,7 @@ public sealed class Converter
         }
     }
 
-    void MakeThumbnails(string outDir, int count)
+    internal static void MakeThumbnails(string outDir, int count)
     {
         var thumbDir = Path.Combine(outDir, "thumbs");
         Directory.CreateDirectory(thumbDir);

@@ -134,9 +134,9 @@ public sealed class LiveRenderer
     public List<string>? FramesFor(string card) => _done.TryGetValue(card, out var r) ? r.Frames : null;
 
     /// <summary>Called every second by the display manager: draws whichever card is needed next.</summary>
-    public void Tick(AppState s, bool wanted)
+    public void Tick(AppState s, bool wanted, IReadOnlyList<string>? extra = null)
     {
-        if (!wanted || _busy || _failed) return;
+        if ((!wanted && extra is not { Count: > 0 }) || _busy || _failed) return;
         if (_web == null) { _ = StartAsync(); return; }
         if (!_ready) return;
 
@@ -151,6 +151,7 @@ public sealed class LiveRenderer
             needed.Add(CurrentCard(s, next));
             needed.Add(CurrentCard(s, next.AddSeconds(CardAt(s, next).Length)));   // and the one after (radar takes a while)
         }
+        if (extra != null) needed.AddRange(extra);   // Live info cards on slides of built slideshows
         var card = needed.FirstOrDefault(Stale);
         if (card != null) _ = RenderAsync(card);
     }
@@ -166,6 +167,17 @@ public sealed class LiveRenderer
         // Traffic: only when its own data or the settings change (each drawing loads about 40 map pictures from TomTom).
         if (card == "traffic") return r.DataVersion != _data.TrafficVersion || age > TimeSpan.FromMinutes(60);
         return r.DataVersion != _data.Version || age > TimeSpan.FromMinutes(5);  // "updated 5 min ago" text
+    }
+
+    static Task<CoreWebView2Environment>? _env;
+    /// <summary>One browser setup for the Live info cards and the built slideshows (they share the browser process).</summary>
+    internal static Task<CoreWebView2Environment> SharedEnvironment(string dataDir)
+    {
+        // A failed start is tried again next time.
+        if (_env == null || _env.IsFaulted || _env.IsCanceled)
+            _env = CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "webview2"),
+                new CoreWebView2EnvironmentOptions("--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required"));
+        return _env;
     }
 
     async Task StartAsync()
@@ -185,8 +197,7 @@ public sealed class LiveRenderer
             }
 
             // Keep rendering even though this window is off screen (browsers normally pause hidden pages).
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(_store.DataDir, "webview2"),
-                new CoreWebView2EnvironmentOptions("--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required"));
+            var env = await SharedEnvironment(_store.DataDir);
             _web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.Black };
             _window = new Window
             {
