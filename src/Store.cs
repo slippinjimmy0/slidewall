@@ -86,6 +86,8 @@ public sealed class AppState
     public bool AutoUpdate { get; set; } = true;
     /// <summary>Also install test versions (GitHub pre-releases). Turning it off goes back to the newest regular version.</summary>
     public bool TestVersions { get; set; }
+    /// <summary>Show the Slideshows section (beta). Not set yet: on if slideshows were already built here.</summary>
+    public bool? SlideshowsBeta { get; set; }
     public DateTime? LastUpdateCheckUtc { get; set; }
     public string? LastUpdateResult { get; set; }
     /// <summary>Set after "go back to the last version": don't reinstall this version (or older) automatically.</summary>

@@ -211,6 +211,7 @@ public static class WebServer
                 version = Updater.CurrentText,
                 autoUpdate = s.AutoUpdate,
                 testVersions = s.TestVersions,
+                slideshowsBeta = s.SlideshowsBeta ?? s.Decks.Any(d => d.Made != null),
                 updateChecking = updater.Busy,
                 lastUpdateCheck = s.LastUpdateCheckUtc,
                 lastUpdateResult = s.LastUpdateResult,
@@ -660,6 +661,8 @@ public static class WebServer
                     s.AutoUpdate = au.GetBoolean();
                 if (body.TryGetProperty("testVersions", out var tv) && (tv.ValueKind == JsonValueKind.True || tv.ValueKind == JsonValueKind.False))
                     s.TestVersions = tv.GetBoolean();
+                if (body.TryGetProperty("slideshowsBeta", out var sb) && (sb.ValueKind == JsonValueKind.True || sb.ValueKind == JsonValueKind.False))
+                    s.SlideshowsBeta = sb.GetBoolean();
             });
             return Results.Ok(new { ok = true });
         });

@@ -240,7 +240,7 @@ const T = {
     sample: () => ({ fit: 'contain' }),
   },
   live: {
-    name: 'Live info card', desc: 'Weather, radar, news, scores… kept up to date on the screens',
+    name: 'Live slide', desc: 'Weather, radar, news, scores… kept up to date on the screens',
     fields: [{ k: 'card', t: 'card', label: 'Card' }],
     sample: () => ({ card: 'weather' }),
   },
