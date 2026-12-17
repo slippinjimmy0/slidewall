@@ -548,13 +548,6 @@
     <button class="btn primary" id="resumeBtn2">Resume now</button>
   </div>
   <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
-
-  <div class="banner hidden" id="pausedBanner">
-    <span id="pausedText"></span>
-    <div class="spacer"></div>
-    <button class="btn primary" id="resumeBtn2">Resume now</button>
-  </div>
-  <div class="banner bad hidden" id="downBanner">The display PC isn't responding right now. It restarts itself automatically; check back in a minute.</div>
   <section class="steps hidden" id="steps"><button class="hidden" id="stepsHide"></button></section>
 
   <div class="view" data-view="screens">
@@ -1562,7 +1555,7 @@ function renderLive() {
       <div class="chips">${L.events.map((e, i) => [e, i]).filter(([e]) => e.date >= ymdToday()).map(([e, i]) => `<span class="chip">${esc(new Date(e.date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))} · ${esc(e.text.split('\n')[0])}
         <button title="Remove" data-live-del="events" data-i="${i}">×</button></span>`).join('') || '<span class="hint">No events coming up.</span>'}</div>
       <div class="row" style="align-items:flex-start"><input type="date" id="liveEvDate">
-        <textarea id="liveEvText" rows="3" style="width:320px;min-height:0" placeholder="Managers Christmas party&#10;6:30 – 10:00 PM&#10;Quail Creek CC"></textarea>
+        <textarea id="liveEvText" rows="3" style="width:320px;min-height:0" placeholder="Managers Christmas party&#10;6:30 – 10:00 PM&#10;Main dining room"></textarea>
         <button class="btn small" id="liveEvAdd">Add</button> ${peek('/live/?card=schedule')}</div>`)}
     ${sec('countdowns', 'Countdowns', ['countdowns'], few(L.countdowns.map(c => c.title)) || 'None yet', `
       <div class="chips">${L.countdowns.map((c, i) => `<span class="chip">${esc(c.title)} · ${esc(c.date)}<button title="Remove" data-live-del="countdowns" data-i="${i}">×</button></span>`).join('')}</div>
