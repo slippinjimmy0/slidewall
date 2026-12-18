@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SlideWall</AssemblyName>
     <RootNamespace>SlideWall</RootNamespace>
-    <Version>1.1.0-beta.14</Version>
+    <Version>1.1.0-beta.15</Version>
     <Product>SlideWall</Product>
     <Company>Prime 19 Technologies</Company>
     <InvariantGlobalization>false</InvariantGlobalization>

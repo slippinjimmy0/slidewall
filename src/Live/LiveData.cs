@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -780,6 +780,8 @@ public sealed class LiveData
         else lock (_gate) _localNews = new();
     }
 
+    static readonly HashSet<string> SoftSeen = new();
+
     /// <summary>Takes out the kinds of soft story (shopping, how-to, celebrities...) ticked to be left out.</summary>
     static List<List<Headline>> Soft(List<List<Headline>> lists, LiveSettings s)
     {
@@ -787,7 +789,10 @@ public sealed class LiveData
         var left = new List<string>();
         var kept = lists.Select(l => l.Where(h => { bool soft = StoryKinds.Of(h).Any(s.NewsSkip.Contains); if (soft) left.Add(h.Title); return !soft; }).ToList())
                         .Where(l => l.Count > 0).ToList();
-        if (left.Count > 0) Log.Info($"Live info: left out {left.Count} soft stories: " + string.Join(" | ", left.Select(t => t.Length > 60 ? t[..60] + "…" : t)));
+        // Only the ones not mentioned before, so the same stories aren't listed again every 15 minutes.
+        List<string> fresh;
+        lock (SoftSeen) { fresh = left.Where(SoftSeen.Add).ToList(); if (SoftSeen.Count > 2000) SoftSeen.Clear(); }
+        if (fresh.Count > 0) Log.Info($"Live info: left out {fresh.Count} soft stor{(fresh.Count == 1 ? "y" : "ies")}: " + string.Join(" | ", fresh.Select(t => t.Length > 60 ? t[..60] + "…" : t)));
         return kept;
     }
 

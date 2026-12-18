@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -9,9 +9,14 @@ namespace SlideWall;
 /// <summary>Simple daily-rolling file log plus an in-memory buffer the web page can show.</summary>
 public static class Log
 {
-    const int KeepLines = 300;
+    const int KeepLines = 300, KeepChanges = 400;
     static readonly object Gate = new();
     static readonly LinkedList<string> RecentLines = new();
+    static readonly LinkedList<string> ChangeLines = new();   // just the changes people made, kept longer
+
+    /// <summary>Lines from before changes had their own level that were still changes someone made.</summary>
+    static readonly System.Text.RegularExpressions.Regex OldChange = new(
+        @"^\S+ \S+ INFO\s+(Uploaded |New version uploaded|Deleted |Paused |Resumed \((?!pause time)|Signed in from|Control page password|Company logo|Live info location set|Traffic key|Locations saved|Restored a backup|Restart requested|Going back to the previous|Update check requested)");
     static string? _dir;
 
     public static string? Dir => _dir;
@@ -39,9 +44,25 @@ public static class Log
                 foreach (var l in lines.TakeLast(KeepLines)) RecentLines.AddLast(l);
         }
         catch { /* best effort */ }
+
+        // The changes go back further: everything still on disk (14 days).
+        try
+        {
+            var changes = new List<string>();
+            foreach (var f in Directory.GetFiles(dir, "slidewall-*.log").OrderBy(f => f))
+                changes.AddRange(ReadShared(f).Where(IsChange));
+            lock (Gate)
+                foreach (var l in changes.TakeLast(KeepChanges)) ChangeLines.AddLast(l);
+        }
+        catch { /* best effort */ }
     }
 
     public static void Info(string message) => Write("INFO ", message);
+
+    /// <summary>A change someone made (what, and from which computer); these are what the Activity log shows first.</summary>
+    public static void Change(string message) => Write("CHANGE", message);
+
+    static bool IsChange(string line) => line.Length > 20 && (line.AsSpan(20).StartsWith("CHANGE") || OldChange.IsMatch(line));
 
     public static void Error(string message, Exception? ex = null)
     {
@@ -53,6 +74,11 @@ public static class Log
     public static IReadOnlyList<string> Recent()
     {
         lock (Gate) return RecentLines.ToList();
+    }
+
+    public static IReadOnlyList<string> RecentChanges()
+    {
+        lock (Gate) return ChangeLines.ToList();
     }
 
     /// <summary>All log files (up to 14 days) zipped, for the "Download logs" button.</summary>
@@ -91,6 +117,11 @@ public static class Log
         {
             RecentLines.AddLast(line);
             while (RecentLines.Count > KeepLines) RecentLines.RemoveFirst();
+            if (level == "CHANGE")
+            {
+                ChangeLines.AddLast(line);
+                while (ChangeLines.Count > KeepChanges) ChangeLines.RemoveFirst();
+            }
             if (_dir == null) return;
             try { File.AppendAllText(Path.Combine(_dir, $"slidewall-{DateTime.Now:yyyyMMdd}.log"), line + Environment.NewLine); }
             catch { /* never let logging crash the app */ }
