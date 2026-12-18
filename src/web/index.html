@@ -341,7 +341,19 @@
   summary { cursor: pointer; font-weight: 600; }
   details .body { padding: 12px 0 4px; display: flex; flex-direction: column; gap: 10px; }
   details input[type=password] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); width: 220px; max-width: 100%; }
-  .log { font: 12px/1.5 Consolas, ui-monospace, monospace; background: var(--bg); border-radius: 8px; padding: 10px; overflow-x: auto; white-space: pre-wrap; }
+  .logbar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .logbar .ltabs { border-bottom: 0; margin: 0; }
+  .logbar .grow { flex: 1; }
+  .logbar input[type=search] { width: 200px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); margin-bottom: 6px; }
+  .logbar .btn { margin-bottom: 6px; }
+  .lday { font-weight: 650; font-size: 13px; color: var(--muted); margin: 16px 0 2px; }
+  .lrow { display: grid; grid-template-columns: 74px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+  .lday + .lrow { border-top: 0; }
+  .lrow .t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lrow .m { overflow-wrap: anywhere; }
+  .lrow .who { display: block; color: var(--muted); font-size: 12.5px; }
+  .lrow.bad .m { color: var(--bad); }
+  .lrow.warn .m { color: var(--warn); }
   .help li { margin-bottom: 6px; }
   .help ul { margin: 0; padding-left: 20px; line-height: 1.5; }
   .help a { color: var(--accent); }
@@ -614,7 +626,7 @@
           <li>A screen is blank or stuck: go to <a href="#settings" data-nav-link="settings">Settings</a> and click <b>Restart the display program</b>. The screens come back in about 10 seconds.</li>
           <li>If this page says the display PC isn't responding, give it a minute. It restarts itself.</li>
           <li>SlideWall updates itself overnight. If something broke after an update, Settings has a button to go back to the version before.</li>
-          <li>The <a href="#log" data-nav-link="log">Activity log</a> shows what happened and when, which helps when asking for help.</li>
+          <li>The <a href="#log" data-nav-link="log">Activity log</a> shows who changed what and when. Its Problems tab helps when asking for help.</li>
         </ul>
       </section>
 
@@ -633,13 +645,18 @@
   <div class="view" data-view="log">
     <div class="vhead"><h2>Activity log</h2></div>
     <section>
-    <details id="logDetails" class="flat">
-      <summary>Activity log</summary>
-      <div class="body">
-        <div class="row"><a class="btn small" href="/api/log/download">Download all logs (last 14 days)</a></div>
-        <div class="log" id="log">Loading…</div>
+      <div class="logbar">
+        <div class="ltabs" role="tablist" id="logKind">
+          <button role="tab" data-k="changes" class="on">Changes</button>
+          <button role="tab" data-k="problems">Problems</button>
+          <button role="tab" data-k="all">Everything</button>
+        </div>
+        <span class="grow"></span>
+        <input type="search" id="logFind" placeholder="Search the log" aria-label="Search the log">
+        <a class="btn small" href="/api/log/download" title="Every log line from the last 14 days, for sending when asking for help">Download (14 days)</a>
       </div>
-    </details>
+      <p class="hint" id="logHint"></p>
+      <div id="log">Loading…</div>
     </section>
   </div>
 
@@ -1267,10 +1284,56 @@ $('#restoreFile').addEventListener('change', async e => {
   } catch (err) { toast(err.message); }
 });
 $('#logoutBtn').addEventListener('click', async () => { await api('POST', '/api/auth/logout'); showLogin(false); });
-$('#logDetails').addEventListener('toggle', async e => {
-  if (!e.target.open) return;
-  try { $('#log').textContent = (await api('GET', '/api/log')).join('\n') || 'Nothing yet.'; } catch (err) { $('#log').textContent = err.message; }
-});
+// ---------- activity log ----------
+let logKind = 'changes';
+const logLines = { changes: null, all: null };
+const LOG_HINTS = {
+  changes: 'What people changed, newest first, and the computer each change came from. In the room means Ctrl+Alt+P on the display PC.',
+  problems: 'Things that went wrong, like a news site that couldn\'t be reached. Most of these sort themselves out.',
+  all: 'Everything SlideWall noted lately, including routine work it does on its own.',
+};
+async function loadLog(fresh) {
+  const src = logKind === 'changes' ? 'changes' : 'all';
+  if (fresh || !logLines[src]) {
+    try { logLines[src] = await api('GET', '/api/log' + (src === 'changes' ? '?kind=changes' : '')); }
+    catch (err) { $('#log').textContent = err.message; return; }
+  }
+  renderLog();
+}
+function parseLog(line) {
+  const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d) (\S+)\s+([\s\S]*)$/.exec(line);
+  if (!m) return null;
+  let [, y, mo, d, h, mi, sec, level, msg] = m;
+  msg = msg.split('\n')[0];
+  let kind = level === 'CHANGE' ? 'change' : level === 'ERROR' ? 'bad' : '';
+  if (msg.startsWith('WARN ')) { kind = 'warn'; msg = msg.slice(5); }
+  let who = '';
+  const k = msg.lastIndexOf(' — ');
+  if (kind === 'change' && k > 0) { who = msg.slice(k + 3); msg = msg.slice(0, k); }
+  return { at: new Date(+y, mo - 1, +d, +h, +mi, +sec), kind, msg, who };
+}
+function renderLog() {
+  document.querySelectorAll('#logKind [data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === logKind); b.setAttribute('aria-selected', b.dataset.k === logKind); });
+  $('#logHint').textContent = LOG_HINTS[logKind];
+  const q = $('#logFind').value.trim().toLowerCase();
+  let rows = (logLines[logKind === 'changes' ? 'changes' : 'all'] || []).map(parseLog).filter(Boolean);
+  if (logKind === 'problems') rows = rows.filter(r => r.kind === 'bad' || r.kind === 'warn');
+  if (q) rows = rows.filter(r => (r.msg + ' ' + r.who).toLowerCase().includes(q));
+  if (!rows.length) { $('#log').innerHTML = `<p class="hint">${q ? 'Nothing matches that.' : logKind === 'problems' ? 'No problems lately.' : 'Nothing yet.'}</p>`; return; }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  let html = '', day = '';
+  for (const r of rows) {
+    const d0 = new Date(r.at); d0.setHours(0, 0, 0, 0);
+    const ago = Math.round((today - d0) / 864e5);
+    const label = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : r.at.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    if (label !== day) { html += `<div class="lday">${label}</div>`; day = label; }
+    html += `<div class="lrow ${r.kind}"><span class="t">${r.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`
+      + `<span class="m">${esc(r.msg)}${r.who ? `<span class="who">${esc(r.who)}</span>` : ''}</span></div>`;
+  }
+  $('#log').innerHTML = html;
+}
+$('#logKind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { logKind = b.dataset.k; loadLog(); } });
+$('#logFind').addEventListener('input', renderLog);
 
 // ---------- live info ----------
 const LIVE_TITLES = { clock: 'Clock', weather: 'Weather now', forecast: '7-day forecast', alerts: 'Weather alert', news: 'National news',
@@ -1810,7 +1873,7 @@ function showView(v, push) {
   if (location.hash.slice(1) !== hash) push ? history.pushState(null, '', '#' + hash) : history.replaceState(null, '', '#' + hash);
   try { localStorage.setItem('slidewall-view', v); } catch {}
   if (v === 'live') { const d = $('#liveDetails'); if (!d.open) d.open = true; else fitThumbs(); }
-  if (v === 'log') { const d = $('#logDetails'); if (!d.open) d.open = true; }
+  if (v === 'log') { logLines.changes = logLines.all = null; loadLog(); }
 
   window.scrollTo(0, 0);
 }

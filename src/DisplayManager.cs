@@ -82,13 +82,14 @@ public sealed class DisplayManager
             s.Paused = true;
             s.ResumeAtUtc = minutes is > 0 ? DateTime.UtcNow.AddMinutes(minutes.Value) : null;
         });
-        Log.Info(minutes is > 0 ? $"Paused for {minutes} min ({by})" : $"Paused until resumed ({by})");
+        Log.Change(minutes is > 0 ? $"Paused the screens for {minutes} min — {by}" : $"Paused the screens until resumed — {by}");
     }
 
     public void Resume(string by)
     {
         _store.Update(s => { s.Paused = false; s.ResumeAtUtc = null; });
-        Log.Info($"Resumed ({by})");
+        if (by == "pause time ended") Log.Info("Pause time ended; the screens are back on");
+        else Log.Change($"Resumed the screens — {by}");
     }
 
     public void Identify() => _ui.BeginInvoke(() =>
@@ -350,7 +351,7 @@ public sealed class DisplayManager
     void PauseFromRoom()
     {
         int minutes = _store.Snapshot().DefaultPauseMinutes;
-        Pause(minutes, "in the room");
+        Pause(minutes, "in the room (Ctrl+Alt+P)");
         _tray?.ShowBalloonTip(8000, "Displays paused",
             $"Slides will come back on their own in {Pretty(minutes)}. Press Ctrl+Alt+P again to bring them back sooner.",
             Forms.ToolTipIcon.Info);
@@ -358,7 +359,7 @@ public sealed class DisplayManager
 
     void TogglePauseFromHotkey()
     {
-        if (_store.Snapshot().IsPaused(DateTime.UtcNow)) Resume("Ctrl+Alt+P");
+        if (_store.Snapshot().IsPaused(DateTime.UtcNow)) Resume("in the room (Ctrl+Alt+P)");
         else PauseFromRoom();
     }
 
@@ -374,8 +375,8 @@ public sealed class DisplayManager
         menu.Items.Add(_statusItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Pause the displays", null, (_, _) => PauseFromRoom());
-        menu.Items.Add("Pause until I resume", null, (_, _) => Pause(null, "tray menu"));
-        menu.Items.Add("Resume the displays", null, (_, _) => Resume("tray menu"));
+        menu.Items.Add("Pause until I resume", null, (_, _) => Pause(null, "from the tray menu on this PC"));
+        menu.Items.Add("Resume the displays", null, (_, _) => Resume("from the tray menu on this PC"));
         menu.Items.Add("Which screen is which?", null, (_, _) => Identify());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Open the control page", null, (_, _) =>

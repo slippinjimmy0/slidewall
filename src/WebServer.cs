@@ -103,7 +103,7 @@ public static class WebServer
             if (pw.Length < 4) return Error("Use at least 4 characters.");
             var (hash, salt) = Store.HashPassword(pw);
             store.Update(s => { s.PasswordHash = hash; s.PasswordSalt = salt; });
-            Log.Info("Control page password was set");
+            Log.Change($"Set the control page password — from {Who(ctx)}");
             SignIn(ctx, store);
             return Results.Ok(new { ok = true });
         });
@@ -141,7 +141,7 @@ public static class WebServer
                 return Error("That password isn't right.", 401);
             }
             lock (LoginGate) WrongPasswords.Remove(ip);
-            Log.Info($"Signed in from {ip}");
+            Log.Change($"Signed in — from {Who(ctx)}");
             SignIn(ctx, store);
             return Results.Ok(new { ok = true });
         });
@@ -166,7 +166,7 @@ public static class WebServer
                 s.CookieSecret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
             });
             SignIn(ctx, store);
-            Log.Info("Control page password was changed");
+            Log.Change($"Changed the control page password — from {Who(ctx)}");
             return Results.Ok(new { ok = true });
         });
 
@@ -244,7 +244,7 @@ public static class WebServer
             };
         });
 
-        app.MapGet("/api/log", () => Log.Recent().Reverse().Take(150));
+        app.MapGet("/api/log", (string? kind) => kind == "changes" ? Log.RecentChanges().Reverse() : Log.Recent().Reverse());
 
         app.MapGet("/api/log/download", () =>
             Results.File(Log.ZipAll(), "application/zip", $"SlideWall logs {Environment.MachineName} {DateTime.Now:yyyy-MM-dd HHmm}.zip"));
@@ -299,7 +299,7 @@ public static class WebServer
                 Id = id, Name = name, OriginalFileName = Path.GetFileName(file.FileName),
                 SourceFile = sourceName, UploadedUtc = DateTime.UtcNow, Seconds = seconds,
             }));
-            Log.Info($"Uploaded \"{name}\" ({file.FileName}, {file.Length / 1024} KB)");
+            Log.Change($"Uploaded \"{name}\" ({file.FileName}, {file.Length / 1024} KB) — from {Who(ctx)}");
             converter.Enqueue(id);
             return Results.Ok(new { id });
         });
@@ -307,7 +307,7 @@ public static class WebServer
         // Upload a new version of an existing deck: same name, settings and monitors.
         app.MapPost("/api/decks/{id}/file", async (string id, HttpContext ctx) =>
         {
-            if (store.Snapshot().Decks.All(d => d.Id != id)) return Results.NotFound();
+            if (store.Snapshot().Decks.FirstOrDefault(d => d.Id == id) is not { } existing) return Results.NotFound();
             var form = await ctx.Request.ReadFormAsync();
             var file = form.Files["file"];
             if (file == null || file.Length == 0) return Error("Choose a PowerPoint file to upload.");
@@ -324,7 +324,7 @@ public static class WebServer
                 d.OriginalFileName = Path.GetFileName(file.FileName);
                 d.UploadedUtc = DateTime.UtcNow;
             });
-            Log.Info($"New version uploaded for deck {id} ({file.FileName})");
+            Log.Change($"Uploaded a new version of \"{existing.Name}\" ({file.FileName}) — from {Who(ctx)}");
             converter.Enqueue(id);
             return Results.Ok(new { ok = true });
         });
@@ -333,20 +333,28 @@ public static class WebServer
         {
             var body = await ReadJson(ctx);
             bool found = false;
+            var did = new List<string>();
             store.Update(s =>
             {
                 var d = s.Decks.FirstOrDefault(x => x.Id == id);
                 if (d == null) return;
                 found = true;
-                if (body.TryGetProperty("name", out var n) && n.GetString() is { } name && name.Trim() != "")
+                if (body.TryGetProperty("name", out var n) && n.GetString() is { } name && name.Trim() != "" && name.Trim() != d.Name)
+                {
+                    did.Add($"Renamed \"{d.Name}\" to \"{name.Trim()}\"");
                     d.Name = name.Trim();
-                if (body.TryGetProperty("seconds", out var sec) && sec.TryGetInt32(out var seconds))
+                }
+                if (body.TryGetProperty("seconds", out var sec) && sec.TryGetInt32(out var seconds) && Math.Clamp(seconds, 2, 3600) != d.Seconds)
+                {
                     d.Seconds = Math.Clamp(seconds, 2, 3600);
+                    did.Add($"\"{d.Name}\" now shows each slide for {d.Seconds} seconds");
+                }
             });
+            foreach (var x in did) Log.Change($"{x} — from {Who(ctx)}");
             return found ? Results.Ok(new { ok = true }) : Results.NotFound();
         });
 
-        app.MapDelete("/api/decks/{id}", (string id) =>
+        app.MapDelete("/api/decks/{id}", (string id, HttpContext ctx) =>
         {
             string? name = null;
             store.Update(s =>
@@ -359,7 +367,7 @@ public static class WebServer
                     s.Assignments[key] = null;
             });
             if (name == null) return Results.NotFound();
-            Log.Info($"Deleted \"{name}\"");
+            Log.Change($"Deleted \"{name}\" — from {Who(ctx)}");
             // Let the screens move off it before removing the files.
             _ = Task.Delay(3000).ContinueWith(_ =>
             {
@@ -407,15 +415,26 @@ public static class WebServer
         app.MapPut("/api/monitors/{number:int}", async (int number, HttpContext ctx) =>
         {
             var body = await ReadJson(ctx);
+            var did = new List<string>();
             store.Update(s =>
             {
+                string screen = ScreenName(s, number);
                 if (body.TryGetProperty("deckId", out var deck))
+                {
+                    var was = s.Assignments.GetValueOrDefault(number);
                     s.Assignments[number] = deck.ValueKind == JsonValueKind.String
                         && (deck.GetString() == LiveSettings.ScreenId || s.Decks.Any(d => d.Id == deck.GetString()))
                         ? deck.GetString() : null;
+                    if (s.Assignments[number] != was) did.Add($"{screen} now shows {ShowingName(s, s.Assignments[number])}");
+                }
                 if (body.TryGetProperty("name", out var name))
+                {
+                    var was = s.MonitorNames.GetValueOrDefault(number) ?? "";
                     s.MonitorNames[number] = (name.GetString() ?? "").Trim();
+                    if (s.MonitorNames[number] != was) did.Add($"Renamed {screen} to \"{ScreenName(s, number)}\"");
+                }
             });
+            foreach (var x in did) Log.Change($"{x} — from {Who(ctx)}");
             return Results.Ok(new { ok = true });
         });
 
@@ -425,7 +444,9 @@ public static class WebServer
             var body = await ReadJson(ctx);
             if (!body.TryGetProperty("order", out var o) || o.ValueKind != JsonValueKind.Array) return Results.BadRequest(new { error = "No order given." });
             var order = o.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt32()).Distinct().Take(16).ToList();
-            store.Update(s => s.ScreenOrder = order);
+            bool moved = false;
+            store.Update(s => { moved = !s.ScreenOrder.SequenceEqual(order); s.ScreenOrder = order; });
+            if (moved) Log.Change($"Changed the order of the screens — from {Who(ctx)}");
             return Results.Ok(new { ok = true });
         });
 
@@ -500,11 +521,14 @@ public static class WebServer
         {
             var body = await ReadJson(ctx);
             var deckId = body.TryGetProperty("deckId", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            string? what = null;
             store.Update(s =>
             {
                 if (deckId != null && deckId != LiveSettings.ScreenId && s.Decks.All(d => d.Id != deckId)) return;
                 foreach (var m in displays.Monitors) s.Assignments[m.Number] = deckId;
+                what = ShowingName(s, deckId);
             });
+            if (what != null) Log.Change($"Every screen now shows {what} — from {Who(ctx)}");
             return Results.Ok(new { ok = true });
         });
 
@@ -538,24 +562,35 @@ public static class WebServer
         {
             var body = await ReadJson(ctx);
             int? minutes = body.TryGetProperty("minutes", out var m) && m.TryGetInt32(out var mins) && mins > 0 ? mins : null;
-            displays.Pause(minutes, "control page");
+            displays.Pause(minutes, "from " + Who(ctx));
             return Results.Ok(new { ok = true });
         });
 
-        app.MapPost("/api/resume", () => { displays.Resume("control page"); return Results.Ok(new { ok = true }); });
+        app.MapPost("/api/resume", (HttpContext ctx) => { displays.Resume("from " + Who(ctx)); return Results.Ok(new { ok = true }); });
 
         app.MapPut("/api/settings", async (HttpContext ctx) =>
         {
             var body = await ReadJson(ctx);
+            var did = new List<string>();
             store.Update(s =>
             {
-                if (body.TryGetProperty("defaultPauseMinutes", out var m) && m.TryGetInt32(out var mins))
+                if (body.TryGetProperty("defaultPauseMinutes", out var m) && m.TryGetInt32(out var mins) && Math.Clamp(mins, 5, 24 * 60) != s.DefaultPauseMinutes)
+                {
                     s.DefaultPauseMinutes = Math.Clamp(mins, 5, 24 * 60);
-                if (body.TryGetProperty("autoUpdate", out var au) && (au.ValueKind == JsonValueKind.True || au.ValueKind == JsonValueKind.False))
+                    did.Add($"Set the Ctrl+Alt+P pause to {s.DefaultPauseMinutes} min");
+                }
+                if (body.TryGetProperty("autoUpdate", out var au) && (au.ValueKind == JsonValueKind.True || au.ValueKind == JsonValueKind.False) && au.GetBoolean() != s.AutoUpdate)
+                {
                     s.AutoUpdate = au.GetBoolean();
-                if (body.TryGetProperty("testVersions", out var tv) && (tv.ValueKind == JsonValueKind.True || tv.ValueKind == JsonValueKind.False))
+                    did.Add(s.AutoUpdate ? "Turned on automatic updates" : "Turned off automatic updates");
+                }
+                if (body.TryGetProperty("testVersions", out var tv) && (tv.ValueKind == JsonValueKind.True || tv.ValueKind == JsonValueKind.False) && tv.GetBoolean() != s.TestVersions)
+                {
                     s.TestVersions = tv.GetBoolean();
+                    did.Add(s.TestVersions ? "Switched to test versions" : "Switched back to regular versions");
+                }
             });
+            foreach (var x in did) Log.Change($"{x} — from {Who(ctx)}");
             return Results.Ok(new { ok = true });
         });
 
@@ -565,9 +600,9 @@ public static class WebServer
             return Results.Ok(new { ok = true });
         });
 
-        app.MapPost("/api/update/check", async () =>
+        app.MapPost("/api/update/check", async (HttpContext ctx) =>
         {
-            Log.Info("Update check requested from the control page");
+            Log.Change($"Asked for an update check — from {Who(ctx)}");
             return Results.Ok(new { message = await updater.CheckAndInstallAsync("control page") });
         });
 
@@ -601,7 +636,7 @@ public static class WebServer
                 if (problem != null) return Results.BadRequest(new { error = problem });
             }
             store.Update(st => { st.Live.TrafficKey = key; if (key != "") st.Live.Cards["traffic"] = true; });
-            Log.Info(key == "" ? "Traffic key removed" : "Traffic key saved; Traffic card turned on");
+            Log.Change((key == "" ? "Removed the traffic key" : "Saved the traffic key (Traffic card turned on)") + $" — from {Who(ctx)}");
             liveData.Kick();
             return Results.Ok(new { ok = true });
         });
@@ -609,7 +644,7 @@ public static class WebServer
         // Your locations: typed one per line ("Name | address" or just the address), or imported from a spreadsheet.
         // Rows with latitude/longitude are used as they are; the rest are looked up once (an address already on the
         // list keeps its spot). The ones that can't be found are sent back so they can be fixed.
-        async Task<IResult> SavePlaces(List<(string Name, string Address, double? Lat, double? Lon)> rows)
+        async Task<IResult> SavePlaces(List<(string Name, string Address, double? Lat, double? Lon)> rows, string who)
         {
             var known = store.Snapshot().Live.Places.GroupBy(p => p.Address.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First());
             var found = new List<MyPlace>(); var missed = new List<string>();
@@ -624,7 +659,7 @@ public static class WebServer
                 else missed.Add(name != "" ? $"{name} | {address}" : address);
             }
             store.Update(st => st.Live.Places = found);
-            Log.Info($"Locations saved: {found.Count} on the map" + (missed.Count > 0 ? $", {missed.Count} not found" : ""));
+            Log.Change($"Saved your locations: {found.Count} on the map" + (missed.Count > 0 ? $", {missed.Count} not found" : "") + $" — from {who}");
             liveData.Kick();
             return Results.Ok(new { found = found.Count, missed });
         }
@@ -638,7 +673,7 @@ public static class WebServer
                 var parts = line.Split('|', 2, StringSplitOptions.TrimEntries);
                 return (Name: parts.Length == 2 ? parts[0] : "", Address: parts.Length == 2 ? parts[1] : parts[0], Lat: (double?)null, Lon: (double?)null);
             }).ToList();
-            return await SavePlaces(rows);
+            return await SavePlaces(rows, Who(ctx));
         });
 
         app.MapPost("/api/live/places/import", async (HttpContext ctx) =>
@@ -661,7 +696,7 @@ public static class WebServer
             catch { return Results.BadRequest(new { error = "Couldn't read that file. Use an Excel file (.xlsx) or a .csv." }); }
             var rows = Sheets.Places(table);
             if (rows.Count == 0) return Results.BadRequest(new { error = "No locations found. The first row should be headings like Name, Address, City, State, Zip." });
-            return await SavePlaces(rows);
+            return await SavePlaces(rows, Who(ctx));
         });
 
         // The list as a spreadsheet (.csv opens in Excel): a backup, or a starting point to fill in and import.
@@ -735,6 +770,7 @@ public static class WebServer
             try { incoming = await JsonSerializer.DeserializeAsync<LiveSettings>(ctx.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
             catch { return Error("Those settings couldn't be read."); }
             if (incoming == null) return Error("Those settings couldn't be read.");
+            var before = store.Snapshot().Live;
             store.Update(s =>
             {
                 var l = s.Live;
@@ -803,6 +839,7 @@ public static class WebServer
                     .Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[A-Z0-9.^=\-]{1,12}$")).Distinct().Take(12).ToList();
                 l.Icons = incoming.Icons is "emoji" or "fluent" or "flat" ? incoming.Icons : "meteocons";
             });
+            LiveChanges.Add(Who(ctx), DescribeLiveChange(before, store.Snapshot().Live));
             liveData.Kick();
             return Results.Ok(new { ok = true });
         });
@@ -834,11 +871,11 @@ public static class WebServer
                 if (look.palette == null && (s.Live.NightTheme == Themes.Logo)) s.Live.NightTheme = "";
             });
             if (old != "" && old != name) try { File.Delete(Path.Combine(store.DataDir, old)); } catch { }
-            Log.Info("Company logo uploaded" + (look.palette == null ? " (black and white, so no logo theme)" : ""));
+            Log.Change("Uploaded the company logo" + (look.palette == null ? " (black and white, so no logo theme)" : "") + $" — from {Who(ctx)}");
             liveData.Kick();
             return Results.Ok(new { ok = true, hasTheme = look.palette != null });
         });
-        app.MapDelete("/api/live/logo", () =>
+        app.MapDelete("/api/live/logo", (HttpContext ctx) =>
         {
             string old = "";
             store.Update(s =>
@@ -849,6 +886,7 @@ public static class WebServer
                 if (s.Live.NightTheme == Themes.Logo) s.Live.NightTheme = "";
             });
             if (old != "") try { File.Delete(Path.Combine(store.DataDir, old)); } catch { }
+            if (old != "") Log.Change($"Removed the company logo — from {Who(ctx)}");
             liveData.Kick();
             return Results.Ok(new { ok = true });
         });
@@ -859,6 +897,7 @@ public static class WebServer
             if (zip == "")
             {
                 store.Update(s => { s.Live.Zip = ""; s.Live.Lat = s.Live.Lon = null; s.Live.Place = ""; });
+                Log.Change($"Cleared the Live info location — from {Who(ctx)}");
                 return Results.Ok(new { place = "" });
             }
             (double lat, double lon, string place)? found;
@@ -866,7 +905,7 @@ public static class WebServer
             catch { return Error("Couldn't look up that zip code right now. Check the internet connection and try again."); }
             if (found == null) return Error("That doesn't look like a US zip code.");
             store.Update(s => { s.Live.Zip = zip; s.Live.Lat = found.Value.lat; s.Live.Lon = found.Value.lon; s.Live.Place = found.Value.place; });
-            Log.Info($"Live info location set to {found.Value.place}");
+            Log.Change($"Set the Live info location to {found.Value.place} — from {Who(ctx)}");
             liveData.Kick();
             return Results.Ok(new { place = found.Value.place });
         });
@@ -884,16 +923,16 @@ public static class WebServer
             return path != null && File.Exists(path) ? Results.File(path, "image/png") : Results.NotFound();
         });
 
-        app.MapPost("/api/update/rollback", async () =>
+        app.MapPost("/api/update/rollback", async (HttpContext ctx) =>
         {
-            Log.Info("Going back to the previous version, requested from the control page");
+            Log.Change($"Asked to go back to the previous version — from {Who(ctx)}");
             return Results.Ok(new { message = await updater.RollBackAsync() });
         });
 
         // ---------- backup / restore ----------
 
         // Everything needed to set this up again on another PC: settings and slideshows (not logs or caches).
-        app.MapGet("/api/backup", () =>
+        app.MapGet("/api/backup", (HttpContext ctx) =>
         {
             var s = store.Snapshot();
             var tmp = Path.Combine(Path.GetTempPath(), $"slidewall-backup-{Guid.NewGuid():N}.zip");
@@ -907,7 +946,7 @@ public static class WebServer
                     if (extra != "" && File.Exists(Path.Combine(store.DataDir, extra)))
                         zip.CreateEntryFromFile(Path.Combine(store.DataDir, extra), "extras/" + extra);
             }
-            Log.Info("Backup downloaded");
+            Log.Change($"Downloaded a backup — from {Who(ctx)}");
             var stream = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.DeleteOnClose);
             return Results.File(stream, "application/zip", $"SlideWall backup {DateTime.Now:yyyy-MM-dd}.zip");
         });
@@ -960,7 +999,7 @@ public static class WebServer
                 restored.PasswordSalt = current.PasswordSalt;
                 restored.CookieSecret = current.CookieSecret;
                 store.Replace(restored);
-                Log.Info($"Restored a backup ({restored.Decks.Count} slideshows). Restarting.");
+                Log.Change($"Restored a backup ({restored.Decks.Count} slideshows) and restarted — from {Who(ctx)}");
                 _ = Task.Delay(800).ContinueWith(_ => restart());
                 return Results.Ok(new { ok = true, decks = restored.Decks.Count });
             }
@@ -973,9 +1012,9 @@ public static class WebServer
             }
         });
 
-        app.MapPost("/api/restart", () =>
+        app.MapPost("/api/restart", (HttpContext ctx) =>
         {
-            Log.Info("Restart requested from the control page");
+            Log.Change($"Restarted SlideWall — from {Who(ctx)}");
             _ = Task.Delay(500).ContinueWith(_ => restart());
             return Results.Ok(new { ok = true });
         });
@@ -1005,6 +1044,113 @@ public static class WebServer
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
         using var r = new StreamReader(s);
         return r.ReadToEnd();
+    }
+
+    // ---------- who made a change ----------
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Name, DateTime AtUtc)> PcNames = new();
+
+    /// <summary>The computer a request came from, by name when the network knows it (the control page has one shared
+    /// password, so the computer is the best clue to who made a change).</summary>
+    static string Who(HttpContext ctx)
+    {
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (ip == null) return "an unknown computer";
+        if (System.Net.IPAddress.IsLoopback(ip)) return $"{Environment.MachineName} (this PC)";
+        string key = ClientIp(ctx);
+        if (PcNames.TryGetValue(key, out var known) && known.AtUtc > DateTime.UtcNow.AddHours(-6)) return known.Name;
+        string name = key;
+        try
+        {
+            var look = System.Net.Dns.GetHostEntryAsync(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip);
+            if (look.Wait(TimeSpan.FromSeconds(2)) && look.Result.HostName is { Length: > 0 } host && host != key)
+                name = $"{host.Split('.')[0].ToUpperInvariant()} ({key})";
+        }
+        catch { /* no name on the network: the address will do */ }
+        PcNames[key] = (name, DateTime.UtcNow);
+        return name;
+    }
+
+    static string ScreenName(AppState s, int number) =>
+        s.MonitorNames.GetValueOrDefault(number) is { Length: > 0 } n ? n : $"Screen {number}";
+
+    static string ShowingName(AppState s, string? id) =>
+        id == null ? "nothing" : id == LiveSettings.ScreenId ? "Live info"
+        : s.Decks.FirstOrDefault(d => d.Id == id) is { } d ? $"\"{d.Name}\"" : "nothing";
+
+    /// <summary>Live info is saved a little at a time as it's changed, so its changes are gathered up and written as one
+    /// line once the person has stopped for half a minute.</summary>
+    static class LiveChanges
+    {
+        static readonly object Gate = new();
+        static readonly Dictionary<string, (List<string> What, System.Threading.Timer Timer)> Pending = new();
+
+        public static void Add(string who, List<string> what)
+        {
+            if (what.Count == 0) return;
+            lock (Gate)
+            {
+                if (!Pending.TryGetValue(who, out var p))
+                    Pending[who] = p = (new List<string>(), new System.Threading.Timer(_ => Flush(who)));
+                foreach (var w in what)
+                {
+                    // A later change to the same thing replaces the earlier one ("Scrolling message: ..." typed twice).
+                    var head = w.Split(':')[0];
+                    p.What.RemoveAll(x => x.Split(':')[0] == head);
+                    p.What.Add(w);
+                }
+                p.Timer.Change(TimeSpan.FromSeconds(30), System.Threading.Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        static void Flush(string who)
+        {
+            List<string> what;
+            lock (Gate)
+            {
+                if (!Pending.Remove(who, out var p)) return;
+                p.Timer.Dispose();
+                what = p.What;
+            }
+            Log.Change($"Changed Live info: {string.Join("; ", what)} — from {who}");
+        }
+    }
+
+    /// <summary>What changed in the Live info settings, in words.</summary>
+    static List<string> DescribeLiveChange(LiveSettings a, LiveSettings b)
+    {
+        var said = new List<string>();
+        void Say(string what) { if (!said.Contains(what)) said.Add(what); }
+        string J(object? o) => JsonSerializer.Serialize(o);
+        string Title(string key) => LiveCards.All.FirstOrDefault(c => c.Key == key)?.Title ?? key;
+
+        foreach (var c in LiveCards.All)
+        {
+            bool was = a.Cards.TryGetValue(c.Key, out var x) ? x : c.OnByDefault, now = b.Cards.TryGetValue(c.Key, out var y) ? y : c.OnByDefault;
+            if (was != now) Say($"{(now ? "turned on" : "turned off")} {Title(c.Key)}");
+        }
+        if (J(a.CardOrder) != J(b.CardOrder)) Say("card order");
+        if (a.SecondsPerCard != b.SecondsPerCard || J(a.CardSeconds) != J(b.CardSeconds)) Say("time on each card");
+        if (a.TickerText != b.TickerText) Say(b.TickerText == "" ? "scrolling message: cleared" : $"scrolling message: \"{(b.TickerText.Length > 80 ? b.TickerText[..80] + "…" : b.TickerText)}\"");
+        if (a.TickerOn != b.TickerOn) Say(b.TickerOn ? "turned on the scrolling message" : "turned off the scrolling message");
+        if (a.TickerEverywhere != b.TickerEverywhere || a.TickerStyle != b.TickerStyle || a.TickerSize != b.TickerSize || a.TickerSpeed != b.TickerSpeed) Say("scrolling message look");
+        if (J(a.Teams) != J(b.Teams)) Say("teams");
+        if (J(a.Tickers) != J(b.Tickers)) Say("stocks");
+        if (J(a.Countdowns) != J(b.Countdowns)) Say("countdowns");
+        if (J(a.Celebrations) != J(b.Celebrations)) Say("birthdays & anniversaries");
+        if (a.BuiltInQuotes != b.BuiltInQuotes || J(a.MyQuotes) != J(b.MyQuotes)) Say("quotes");
+        if (J(a.LocalNews) != J(b.LocalNews) || a.LocalNewsFocus != b.LocalNewsFocus) Say("local news");
+        if (J(a.NationalSources) != J(b.NationalSources) || J(a.NewsSkip) != J(b.NewsSkip) || J(a.NewsBlocked) != J(b.NewsBlocked) || a.NewsSummaries != b.NewsSummaries) Say("news");
+        if (a.Theme != b.Theme || a.NightTheme != b.NightTheme || a.Font != b.Font || a.Background != b.Background || a.TextSize != b.TextSize
+            || a.Accent != b.Accent || a.Icons != b.Icons || a.ClockFace != b.ClockFace || a.Clock24 != b.Clock24 || a.LogoOnCards != b.LogoOnCards) Say("look");
+        if (a.AlertTakeover != b.AlertTakeover || a.WeatherBackgrounds != b.WeatherBackgrounds || a.RadarOnlyWhenWeather != b.RadarOnlyWhenWeather) Say("weather options");
+        if (a.RadarZoomSteps != b.RadarZoomSteps || a.RadarShade != b.RadarShade || a.RadarMoveX != b.RadarMoveX || a.RadarMoveY != b.RadarMoveY || a.PlacesOnRadar != b.PlacesOnRadar) Say("radar map");
+        if (a.TrafficArea != b.TrafficArea || a.TrafficZoomLevel != b.TrafficZoomLevel || a.TrafficList != b.TrafficList || a.TrafficListSize != b.TrafficListSize
+            || a.TrafficListCount != b.TrafficListCount || a.TrafficMapTone != b.TrafficMapTone || a.TrafficLegend != b.TrafficLegend || a.TrafficMapStyle != b.TrafficMapStyle
+            || a.TrafficShade != b.TrafficShade || a.TrafficSigns != b.TrafficSigns || a.PlacesOnTraffic != b.PlacesOnTraffic || a.TrafficHomeDot != b.TrafficHomeDot
+            || a.TrafficRoads != b.TrafficRoads || a.TrafficLineWidth != b.TrafficLineWidth || a.TrafficClosures != b.TrafficClosures
+            || a.TrafficMoveX != b.TrafficMoveX || a.TrafficMoveY != b.TrafficMoveY || a.PlaceMarker != b.PlaceMarker || a.PlaceNames != b.PlaceNames) Say("traffic map");
+        return said;
     }
 
     static string ClientIp(HttpContext ctx)
